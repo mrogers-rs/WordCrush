@@ -312,7 +312,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .modal h2 { margin: 0 0 4px; font-family: var(--display); font-weight: 700; font-size: 30px; color: var(--ink); }
 .modal h3 { margin: 16px 0 8px; font-family: var(--display); font-size: 18px; }
 .modal p { margin: 6px 0; font-weight: 600; font-size: 15px; line-height: 1.45; color: #5b4a70; }
-.modal .ribbon { position: relative; margin: 0 auto 14px; width: calc(100% + 16px); left: -8px; padding: 12px 0 14px; border-radius: 14px; background: linear-gradient(180deg, var(--rb1, #ff7fae), var(--rb2, #e0306e)); color: #fff; font-family: var(--display); font-size: 26px; text-shadow: 0 3px 0 rgba(0,0,0,.2); box-shadow: 0 6px 0 rgba(0,0,0,.15), inset 0 2px 0 rgba(255,255,255,.35); }
+.modal .ribbon { position: relative; margin: 0 auto 14px; width: 100%; left: 0; padding: 12px 0 14px; border-radius: 14px; background: linear-gradient(180deg, var(--rb1, #ff7fae), var(--rb2, #e0306e)); color: #fff; font-family: var(--display); font-size: 26px; text-shadow: 0 3px 0 rgba(0,0,0,.2); box-shadow: 0 6px 0 rgba(0,0,0,.15), inset 0 2px 0 rgba(255,255,255,.35); }
 .modal .ribbon small { display: block; font-size: 13px; letter-spacing: .15em; text-transform: uppercase; opacity: .85; font-family: var(--ui); }
 .modal-close { position: absolute; z-index: 3; top: 6px; right: 6px; width: 36px; height: 36px; border-radius: 50%; background: #efe6fb; color: #6b5a82; font-size: 20px; line-height: 36px; }
 .modal .row { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
@@ -529,3 +529,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .reset-input.good { border-color: #2fc463; background: #f0fff4; }
 .btn-danger { background: linear-gradient(180deg, #ff6f7e, #e0283f); box-shadow: 0 4px 0 #a3132a; color: #fff; }
 .btn[disabled] { opacity: .45; filter: grayscale(.6); pointer-events: none; }
+/* level-end popups: never scroll (the ribbon was getting scrolled out of view on phones) */
+.modal { overflow-x: hidden; overscroll-behavior: contain; }
+@media (min-height: 600px) { .modal.win, .modal.lose { overflow: visible; max-height: none; } }
+.end-quit { margin-top: 14px; padding: 6px 14px; font-family: var(--display); font-size: 15px; color: #8a7aa0; background: none; text-decoration: underline; text-underline-offset: 3px; }

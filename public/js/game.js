@@ -382,7 +382,8 @@ export class Game {
       ${best ? `<div style="margin-top:12px"><div class="result-sub">Best word</div><div class="best-word">${letterTiles(best)}</div></div>` : ''}
       <div class="rewards">${rewards.map(r => Object.entries(r).map(([k, v]) => `<div class="reward"><span class="ico">${icon(k === 'coins' ? 'coin' : k)}</span>+${v}</div>`).join('')).join('')}</div>
       <p id="rankLine" style="font-size:13px;min-height:20px"></p>
-      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-replay>Replay</button><button class="btn btn-primary" data-next>Next Level</button></div>`, { closable: false, cls: 'win' });
+      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-replay>Replay</button><button class="btn btn-primary" data-next>Next Level</button></div>
+      <button class="end-quit" data-quit>Quit to Home</button>`, { closable: false, cls: 'win' });
     FX.confetti(160);
     const sc = m.el.querySelector('#resScore');
     const t0 = performance.now();
@@ -391,6 +392,7 @@ export class Game {
     m.el.querySelectorAll('.bs').forEach((b, i) => { if (i < stars) setTimeout(() => { b.classList.add('lit'); Sound.star(i); const r = b.getBoundingClientRect(); FX.sparkle(r.left + r.width / 2, r.top + r.height / 2, 14, '#ffe17a'); }, 500 + i * 450); });
     setTimeout(() => Sound.coin(), 1900);
     m.el.querySelector('[data-next]').onclick = () => { Sound.click(); m.close(); this.app.afterWin(n); };
+    m.el.querySelector('[data-quit]').onclick = () => { Sound.click(); m.close(); this.quitHome(); };
     m.el.querySelector('[data-replay]').onclick = () => { Sound.click(); m.close(); this.app.openLevel(n); };
     this.app.lb.flush().then(() => this.app.lb.levelRank(n)).then(r => {
       const line = m.el.querySelector('#rankLine');
@@ -410,7 +412,8 @@ export class Game {
       <div class="goal-cards">${prog.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${o.left} left</b><small>${goalText(o)}</small></div>`).join('')}</div>
       <div class="row" style="flex-direction:column"><button class="btn btn-gold" data-more><span class="ico ico-coin"></span>${fmt(price)} · ${timer ? 'Reset bombs +5 moves' : '+5 Moves'}</button>
       <div style="display:flex;gap:10px"><button class="btn btn-ghost btn-sm" style="flex:1;color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-map>Map</button><button class="btn btn-primary btn-sm" style="flex:1" data-retry>Retry</button></div></div>
-      <p style="font-size:13px">You have ${fmt(Store.s.coins)} coins</p>`, { closable: false });
+      <p style="font-size:13px">You have ${fmt(Store.s.coins)} coins</p>
+      <button class="end-quit" data-quit>Quit to Home</button>`, { closable: false, cls: 'lose' });
     Store.recordResult(this.n, 0, 0, false);
     m.el.querySelector('[data-more]').onclick = async () => {
       if (!Store.spend(price)) { toast('Not enough coins', 'coin'); return; }
@@ -423,7 +426,10 @@ export class Game {
     };
     m.el.querySelector('[data-retry]').onclick = () => { Sound.click(); m.close(); this.app.openLevel(this.n); };
     m.el.querySelector('[data-map]').onclick = () => { Sound.click(); m.close(); this.app.showMap(); };
+    m.el.querySelector('[data-quit]').onclick = () => { Sound.click(); m.close(); this.quitHome(); };
   }
+
+  quitHome() { clearTimeout(this.idleTimer); this.app.showHome(); }
 
   pause() {
     if (!this.eng) return;

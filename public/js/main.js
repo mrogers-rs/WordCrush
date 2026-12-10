@@ -108,6 +108,8 @@ const app = {
     Sound.music(name === 'game' ? 'game' : 'home');
   },
 
+  showHome() { this.applyTheme(0); this.show('splash'); },
+
   applyTheme(w, soft = false) {
     const W = WORLDS[w];
     const r = document.documentElement.style;
