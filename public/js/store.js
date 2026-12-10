@@ -43,7 +43,7 @@ export const Store = {
     return this.s;
   },
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* storage full or blocked */ } },
-  reset() { const p = this.s.player; this.s = fresh(); this.s.player = p; this.save(); },
+  reset() { const { player, settings } = this.s; this.s = { ...fresh(), v2: 1, synced: false, player, settings }; this.save(); },
   totalStars() { return Object.values(this.s.stars).reduce((a, b) => a + b, 0); },
   totalScore() { return Object.values(this.s.best).reduce((a, b) => a + b, 0); },
   worldStars(w) { let n = 0; for (let i = w * 30 + 1; i <= w * 30 + 30; i++) n += this.s.stars[i] || 0; return n; },

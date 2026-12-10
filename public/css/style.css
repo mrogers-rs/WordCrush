@@ -522,3 +522,10 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes htpPulse { 50% { transform: scale(1.1); } }
 @keyframes htpBeam { 0%, 40% { opacity: 1; filter: none; } 48% { filter: brightness(2) drop-shadow(0 0 10px #fff); } 56%, 80% { opacity: 0; } 92%, 100% { opacity: 1; } }
 @keyframes htpFade { 0%, 30% { opacity: 1; transform: none; } 40%, 80% { opacity: 0; transform: scale(.4); } 92%, 100% { opacity: 1; transform: none; } }
+/* ---------- start over ---------- */
+.splash-reset { margin-top: 10px; padding: 6px 14px; border-radius: 12px; font-size: 13px; color: rgba(255,255,255,.75); background: none; text-decoration: underline; text-underline-offset: 3px; }
+.reset-input { width: 100%; box-sizing: border-box; margin: 6px 0 16px; padding: 12px 14px; border-radius: 14px; border: 2px solid #e2d3f5; font: 600 17px var(--body, inherit); text-align: center; letter-spacing: .04em; color: #3a2350; background: #fff; outline: none; }
+.reset-input:focus { border-color: #8a55e8; }
+.reset-input.good { border-color: #2fc463; background: #f0fff4; }
+.btn-danger { background: linear-gradient(180deg, #ff6f7e, #e0283f); box-shadow: 0 4px 0 #a3132a; color: #fff; }
+.btn[disabled] { opacity: .45; filter: grayscale(.6); pointer-events: none; }

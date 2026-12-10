@@ -75,7 +75,24 @@ const app = {
     const play = $('#btnPlay');
     play.classList.remove('hidden');
     const help = $('#btnHelpSplash'); help.classList.remove('hidden'); help.onclick = () => { Sound.unlock(); openHowTo(); };
+    const reset = $('#btnReset'); reset.classList.remove('hidden'); reset.onclick = () => { Sound.unlock(); Sound.click(); this.startOver(); };
     play.onclick = () => { Sound.unlock(); Sound.click(); Sound.startMusic(); this.showMap(); setTimeout(() => this.maybeDaily(), 600); LB.flush(); };
+  },
+
+  startOver() {
+    const WORD = 'superwordcrush';
+    const m = openModal(`<h2>Start Over?</h2>
+      <p>This erases <b>all your progress</b>: unlocked levels, stars, coins and boosters. It cannot be undone.</p>
+      <p>Type <b>${WORD}</b> to confirm.</p>
+      <input class="reset-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${WORD}" maxlength="30">
+      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-no>Cancel</button><button class="btn btn-danger btn-sm" data-yes disabled>Proceed</button></div>`, { cls: 'reset-modal' });
+    const input = m.el.querySelector('.reset-input'), yes = m.el.querySelector('[data-yes]');
+    const ok = () => input.value.trim().toLowerCase().replace(/\s+/g, '') === WORD;
+    input.oninput = () => { yes.disabled = !ok(); input.classList.toggle('good', ok()); };
+    input.onkeydown = e => { if (e.key === 'Enter' && ok()) yes.click(); };
+    m.el.querySelector('[data-no]').onclick = () => m.close();
+    yes.onclick = () => { if (!ok()) return; Store.reset(); m.close(); toast('Progress reset. Fresh start!'); setTimeout(() => location.reload(), 700); };
+    setTimeout(() => input.focus(), 250);
   },
 
   logo() {
