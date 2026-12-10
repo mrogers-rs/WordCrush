@@ -462,3 +462,6 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .word-bar.word { background: rgba(200,140,0,.42); box-shadow: inset 0 0 0 2px #ffe17a, 0 0 22px rgba(255,225,122,.45); }
 .tile.gem.plain.gold .face { background: radial-gradient(circle, rgba(255,236,140,.95) 0 38%, rgba(255,196,40,.55) 56%, transparent 70%); animation: goldPulse 1.6s ease-in-out infinite; }
 @keyframes goldPulse { 50% { filter: drop-shadow(0 0 8px #ffd84d) brightness(1.08); } }
+.gemi { position: relative; }
+.gemi .gem-letter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--display); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 4px rgba(0,0,0,.4); }
+.tile .stand { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: calc(var(--cell) * .5); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 8px rgba(0,0,0,.5); pointer-events: none; animation: popIn .18s; }

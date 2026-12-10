@@ -7,7 +7,7 @@ import { ICONS, POWER_ICONS, GEM_SVG, gemIcon, icon, hydrateIcons } from './icon
 import { Sound } from './audio.js';
 import { FX } from './fx.js';
 import { $, h, openModal, toast, fmt, letterTiles, esc } from './ui.js';
-import { display } from './letters.js';
+import { display, spelled } from './letters.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const IN_GAME = ['hammer', 'shuffle', 'swap', 'wild'];
@@ -155,8 +155,9 @@ export class Game {
     this.previewValid = false; this.previewKind = null; this.previewCol = null;
     if (!path.length) {
       this.lastLen = 0;
-      letters.innerHTML = '<span class="word-hint">' + (this.eng && this.eng.status === 'play' ? 'Match 3+ same colour or spell a word' : '') + '</span>';
+      letters.innerHTML = '<span class="word-hint">' + (this.eng && this.eng.status === 'play' ? 'Match 3+ gems or spell a word (gems = any letter)' : '') + '</span>';
       meta.innerHTML = ''; go.classList.add('hidden');
+      this.board.markStand([], []);
       return;
     }
     const pv = this.eng.preview(path);
@@ -164,13 +165,20 @@ export class Game {
     this.lastLen = path.length;
     const maxW = letters.parentElement.clientWidth - 150;
     const each = Math.max(16, Math.min(30, Math.floor(maxW / path.length) - 3));
+    // for a valid word, work out which letter each gem (wildcard) stands for
+    const stand = [];
+    if (pv.valid && pv.type === 'word') {
+      let pos = 0;
+      for (const [r, c] of path) { const t = this.eng.grid[r][c]; const len = !t.ch || t.ch === '*' ? 1 : spelled(t.ch).length; stand.push(pv.word.substr(pos, len)); pos += len; }
+    }
     letters.innerHTML = path.map(([r, c], i) => {
       const t = this.eng.grid[r][c];
       const nw = grew && i === path.length - 1 ? ' new' : '';
       const sz = `width:${each}px;height:${each + 2}px;font-size:${Math.round(each * 0.6)}px`;
-      if (!t.ch) return `<span class="gemi lt-gem${nw}" style="width:${each}px;height:${each}px">${GEM_SVG[t.col]}</span>`;
+      if (!t.ch) return `<span class="gemi lt-gem${nw}" style="width:${each}px;height:${each}px">${GEM_SVG[t.col]}${stand[i] ? `<b class="gem-letter" style="font-size:${Math.round(each * 0.55)}px">${stand[i].toUpperCase()}</b>` : ''}</span>`;
       return `<span class="lt ${t.ch === '*' ? 'wild' : 'letter-chip col' + t.col}${nw}" style="${sz}">${display(t.ch)}</span>`;
     }).join('');
+    this.board.markStand(path, stand);
     if (pv.valid) {
       this.previewValid = true; this.previewKind = pv.type; this.previewCol = pv.col;
       let m = '';
@@ -220,7 +228,7 @@ export class Game {
     const made = steps.find(s => s.t === 'special' && !s.frenzy && s.sp !== 'wild');
     if (made) this.coachSpecial(made.sp);
     if (steps.some(s => s.t === 'power')) { this.banner(this.world.power.name + '!', 'World Power ready — tap it twice to fire'); this.coachOnce('power', () => this.coach('World Power', `Your power meter filled up and a <b>${this.world.power.name}</b> tile appeared! ${this.world.power.desc} Tap it twice (or include it in a move) to unleash it.`, `<div class="demo"><div class="tile gem sp-pw" style="--accent:${this.world.accent}"><div class="face"><span class="badge">${POWER_ICONS[this.def.w]}</span></div></div></div>`)); }
-    if (this.eng.status === 'play' && this.eng.colourCounts().some(k => k > 0 && k < 3)) this.coachOnce('lastTiles', () => this.coach('Last Tiles', 'When only <b>1 or 2</b> tiles of a colour are left, you can clear them on their own — just tap (or drag) them and press ✓.', `<span class="gemi" style="width:64px;height:64px">${GEM_SVG[0]}</span>`));
+    if (this.eng.status === 'play' && this.eng.colourCounts().some(k => k > 0 && k < 3)) this.coachOnce('lastTiles', () => this.coach('Last Tiles', 'When only <b>1 or 2</b> gems of a colour are left, you can clear them on their own — just tap (or drag) them and press ✓.', `<span class="gemi" style="width:64px;height:64px">${GEM_SVG[0]}</span>`));
     if (this.eng.status === 'won') { await this.winSequence(); return; }
     if (this.eng.status === 'lost') { await wait(400); this.showLose(); return; }
     this.board.busy = false;
@@ -468,14 +476,14 @@ export class Game {
     if (n === 1 && !s.t1) {
       s.t1 = 1; Store.save();
       const m = this.eng.findMatches({ limit: 30, maxLen: 4 }).sort((a, b) => a.path.length - b.path.length)[0];
-      this.tip('<b>Clear the whole board!</b> Drag through <b>3 or more</b> touching tiles of the same colour. Diagonals count!');
+      this.tip('<b>Clear the whole board!</b> Drag through <b>3 or more</b> touching gems of the same colour. Diagonals count!');
       if (m) this.showHand(m.path.slice(0, Math.max(3, Math.min(4, m.path.length))));
       return;
     }
     if (n === 2 && !s.t2) {
       s.t2 = 1; Store.save();
       const w = this.eng.findWords({ trie: this.app.hintTrie, minLen: 3, maxLen: 4, limit: 200 })[0];
-      this.tip('<b>Letter blocks</b> can also spell words — in any colours! A word clears its letters and splashes the tiles around it.');
+      this.tip('<b>Letter blocks</b> are cleared by spelling words. A <b>gem can stand in for any letter</b> — as long as the word has more real letters than gems!');
       if (w) this.showHand(w.path);
       return;
     }

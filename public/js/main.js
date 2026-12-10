@@ -260,11 +260,11 @@ const app = {
       <div class="toggle-row"><span>Music</span><button class="switch ${s.music ? 'on' : ''}" data-k="music"></button></div>
       <div class="toggle-row"><span>Leaderboard name</span><button class="btn btn-sm btn-blue" data-name>${esc(LB.ensureName())}</button></div>
       <h3>How to play</h3>
-      <p style="text-align:left;font-size:14px">• Drag (or tap) through <b>3+ touching tiles</b> — diagonals count.<br>
-      • <b>Match</b>: all the same colour. Gems and letter blocks both count.<br>
-      • <b>Word</b>: letter blocks spelling a word, in any colours. Words also splash all 8 neighbours (thaw frozen tiles, break crates, cut vines).<br>
+      <p style="text-align:left;font-size:14px">• Drag (or tap) through touching tiles — diagonals count.<br>
+      • <b>Match</b>: 3+ gems of the same colour.<br>
+      • <b>Word</b>: letter blocks spelling a word, in any colours. <b>Gems are wildcards</b> — each can stand for any letter, as long as the word has more real letters than gems. Words also splash all 8 neighbours (thaw frozen tiles, break crates, cut vines).<br>
       • Cleared tiles are gone for good — the rest fall down and empty columns close up. Clear <b>every tile</b> to win.<br>
-      • When only 1 or 2 tiles of a colour are left, you can clear them on their own.<br>
+      • When only 1 or 2 gems of a colour are left, you can clear them on their own. If only a couple of stuck letters remain, they melt into gems.<br>
       • Match <b>5</b> / spell <b>4</b> → Rocket · <b>7</b> / <b>5</b> → Bomb · <b>9</b> / <b>6</b> → Prism. Tap a special twice to fire it.<br>
       • No moves possible? The board shuffles for free. Finish with moves to spare for more ★.</p>
       <p style="font-size:12px">Stats: ${Store.s.stats.won} wins · ${fmt(Store.s.stats.words)} words${Store.s.stats.bestWord ? ` · best word <b>${esc(Store.s.stats.bestWord.toUpperCase())}</b>` : ''}</p>

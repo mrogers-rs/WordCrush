@@ -272,6 +272,18 @@ export class BoardView {
     this.ctrl.onPath(p);
   }
   clearPath() { this.setPath([]); }
+  // Show the letter each gem stands for in the current word.
+  markStand(path, stand) {
+    this.tilesEl.querySelectorAll('.stand').forEach(b => b.remove());
+    path.forEach(([r, c], i) => {
+      const t = this.eng.grid[r][c];
+      const el = t && this.els.get(t.id);
+      if (!el || !stand[i] || t.ch) return;
+      const b = document.createElement('b');
+      b.className = 'stand'; b.textContent = stand[i].toUpperCase();
+      el.appendChild(b);
+    });
+  }
   drawPath(color = null) {
     const g = this.cx;
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -468,6 +480,7 @@ export class BoardView {
           await wait(520);
           break;
         }
+        case 'melt': { Sound.special(); this.ctrl.banner('Letters → Gems!', 'The last letters melt into gems'); this.sync(s.snap); await wait(600); break; }
         case 'swap': { Sound.shuffle(); this.sync(s.snap, { dur: 320 }); await wait(360); break; }
         case 'flip': {
           this.boardEl.classList.toggle('flipped', s.gravity === -1);

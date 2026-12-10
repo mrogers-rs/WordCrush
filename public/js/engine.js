@@ -146,7 +146,7 @@ export class Engine {
     return { tiles, ice: this.ice.map(row => row.slice()), gravity: this.gravity };
   }
   tilesLeft() { let n = 0; this.eachTile(() => n++); return n; }
-  colourCounts() { const k = Array(5).fill(0); this.eachTile(t => { if (t.k === 'L' && t.ch !== '*') k[t.col]++; }); return k; }
+  colourCounts() { const k = Array(5).fill(0); this.eachTile(t => { if (t.k === 'L' && !t.ch) k[t.col]++; }); return k; }
   // A match needs 3 tiles — or every remaining tile of that colour, if fewer than 3 are left.
   matchMin(col, counts = this.colourCounts()) { return Math.max(1, Math.min(3, counts[col])); }
   countRemaining() {
@@ -185,45 +185,53 @@ export class Engine {
     return true;
   }
   isWild(t) { return t.ch === '*'; }
-  // Resolve letters into a dictionary word (handles wildcards); null if not a word.
+  // Gems (and Wild Stars) stand in for any letter in a word.
+  isWildLetter(t) { return !t.ch || t.ch === '*'; }
+  // Resolve a path into a dictionary word; gems are wildcards, but a word needs at least
+  // more real letters than wildcards. Common words are preferred. null if not a word.
   resolveWord(path) {
-    const parts = [];
-    for (const [r, c] of path) { const t = this.grid[r][c]; if (!t.ch) return null; parts.push(spelled(t.ch)); }
-    const letters = parts.join('');
     if (path.length < 3) return null;
-    if (!letters.includes('*')) return this.trie.has(letters) ? letters : null;
-    let best = null;
-    const T = this.trie;
-    const go = (i, node, acc) => {
-      if (best) return;
-      if (i === parts.length) { if (T.term[node]) best = acc; return; }
-      if (parts[i] === '*') {
-        for (let k = T.fc[node]; k !== -1; k = T.ns[k]) go(i + 1, k, acc + String.fromCharCode(97 + T.ch[k]));
-      } else {
-        const n = T.walk(node, parts[i]);
-        if (n !== -1) go(i + 1, n, acc + parts[i]);
-      }
-    };
-    go(0, 0, '');
-    return best;
+    const parts = [];
+    let wild = 0;
+    for (const [r, c] of path) { const t = this.grid[r][c]; if (t.k !== 'L') return null; if (this.isWildLetter(t)) { wild++; parts.push('*'); } else parts.push(spelled(t.ch)); }
+    if (wild * 2 >= path.length) return null;
+    if (!wild) { const w = parts.join(''); return this.trie.has(w) ? w : null; }
+    for (const T of [this.hintTrie, this.trie]) {
+      let best = null;
+      const go = (i, node, acc) => {
+        if (best) return;
+        if (i === parts.length) { if (T.term[node]) best = acc; return; }
+        if (parts[i] === '*') {
+          for (let k = T.fc[node]; k !== -1 && !best; k = T.ns[k]) go(i + 1, k, acc + String.fromCharCode(97 + T.ch[k]));
+        } else {
+          const n = T.walk(node, parts[i]);
+          if (n !== -1) go(i + 1, n, acc + parts[i]);
+        }
+      };
+      go(0, 0, '');
+      if (best) return best;
+    }
+    return null;
   }
+  // Colour matches are for gems only (letter blocks are cleared by words).
   matchColor(path) {
     let col = null;
     for (const [r, c] of path) {
       const t = this.grid[r][c];
       if (this.isWild(t)) continue;
+      if (t.k !== 'L' || t.ch) return null;
       if (col === null) col = t.col; else if (t.col !== col) return null;
     }
     return col;
   }
-  // { type: 'word'|'match', word?, col? } or null
+  // { type: 'word'|'match'|'fire', word?, col? } or null
   classify(path) {
     if (!this.validPath(path)) return null;
     if (path.length === 1) { const t = this.grid[path[0][0]][path[0][1]]; if (t.sp) return { type: 'fire', col: t.col, sp: t.sp }; }
-    const word = path.length >= 3 && this.resolveWord(path);
-    if (word) return { type: 'word', word, col: this.matchColor(path) };
     const col = this.matchColor(path);
     if (col !== null && path.length >= this.matchMin(col)) return { type: 'match', col };
+    const word = this.resolveWord(path);
+    if (word) return { type: 'word', word, col: null };
     return null;
   }
 
@@ -246,40 +254,47 @@ export class Engine {
   }
 
   // ---------- search (hints, bot, playability) ----------
-  findWords({ trie = this.trie, minLen = 3, maxLen = 8, limit = Infinity } = {}) {
+  findWords({ trie = this.trie, minLen = 3, maxLen = 8, limit = Infinity, budget = 60000 } = {}) {
     const found = new Map();
     const T = trie;
     const R = this.rows, C = this.cols;
     const used = new Uint8Array(R * C);
     const path = [];
-    let stop = false;
-    const isLetter = (r, c) => this.selectable(r, c) && !!this.grid[r][c].ch;
+    let stop = false, wild = 0;
+    const ok = (r, c) => this.selectable(r, c);
     const dfs = (r, c, node, acc) => {
-      if (stop) return;
+      if (stop || budget-- <= 0) { stop = true; return; }
       const t = this.grid[r][c];
+      const isW = this.isWildLetter(t);
+      // wildcards may never outnumber real letters by more than the remaining room allows
+      if (isW && (wild + 1) * 2 > maxLen) return;
       const nodes = [];
-      if (t.ch !== '*') { const s = spelled(t.ch); const n = T.walk(node, s); if (n !== -1) nodes.push([n, acc + s]); }
+      if (!isW) { const s = spelled(t.ch); const n = T.walk(node, s); if (n !== -1) nodes.push([n, acc + s]); }
       else for (let k = T.fc[node]; k !== -1; k = T.ns[k]) nodes.push([k, acc + String.fromCharCode(97 + T.ch[k])]);
       if (!nodes.length) return;
-      used[r * C + c] = 1; path.push([r, c]);
+      used[r * C + c] = 1; path.push([r, c]); if (isW) wild++;
+      const letters = path.length - wild;
       for (const [n, w] of nodes) {
-        if (T.term[n] && w.length >= minLen && path.length >= 3 && !found.has(w)) {
+        if (T.term[n] && w.length >= minLen && path.length >= 3 && wild < letters && !found.has(w)) {
           found.set(w, path.slice());
           if (found.size >= limit) { stop = true; break; }
         }
-        if (w.length < maxLen && T.fc[n] !== -1) {
+        if (w.length < maxLen && path.length < maxLen && T.fc[n] !== -1 && wild <= letters) {
           for (const [dr, dc] of D8) {
             const nr = r + dr, nc = c + dc;
-            if (nr < 0 || nc < 0 || nr >= R || nc >= C || used[nr * C + nc] || !isLetter(nr, nc)) continue;
+            if (nr < 0 || nc < 0 || nr >= R || nc >= C || used[nr * C + nc] || !ok(nr, nc)) continue;
             dfs(nr, nc, n, w);
             if (stop) break;
           }
         }
         if (stop) break;
       }
-      used[r * C + c] = 0; path.pop();
+      used[r * C + c] = 0; path.pop(); if (isW) wild--;
     };
-    for (let r = 0; r < R && !stop; r++) for (let c = 0; c < C && !stop; c++) if (isLetter(r, c)) dfs(r, c, 0, '');
+    // start from real letters first (a word needs them), then gems
+    for (const wantLetter of [true, false]) for (let r = 0; r < R && !stop; r++) for (let c = 0; c < C && !stop; c++) {
+      if (ok(r, c) && this.isWildLetter(this.grid[r][c]) !== wantLetter) dfs(r, c, 0, '');
+    }
     return [...found].map(([word, p]) => ({ word, path: p, type: 'word' }));
   }
 
@@ -290,7 +305,7 @@ export class Engine {
     const out = [];
     const counts = this.colourCounts();
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-      if (seen[r * C + c] || !this.selectable(r, c) || this.isWild(this.grid[r][c])) continue;
+      if (seen[r * C + c] || !this.selectable(r, c) || this.grid[r][c].ch) continue;
       const col = this.grid[r][c].col;
       const group = [];
       const stack = [[r, c]]; seen[r * C + c] = 1;
@@ -300,7 +315,7 @@ export class Engine {
           const nr = a + dr, nc = b + dc;
           if (nr < 0 || nc < 0 || nr >= R || nc >= C || seen[nr * C + nc] || !this.selectable(nr, nc)) continue;
           const t = this.grid[nr][nc];
-          if (t.col !== col || this.isWild(t)) continue;
+          if (t.col !== col || t.ch) continue;
           seen[nr * C + nc] = 1; stack.push([nr, nc]);
         }
       }
@@ -489,7 +504,14 @@ export class Engine {
       if (this.hasMoves()) return;
       let sel = 0;
       this.eachTile((t, r, c) => { if (this.selectable(r, c)) sel++; });
-      if (this.tilesLeft() <= SWEEP_MAX || sel < 3) break;
+      if (this.tilesLeft() <= SWEEP_MAX) {
+        let melted = 0;
+        this.eachTile((t, r, c) => { if (t.k === 'L' && t.ch && t.ch !== '*' && this.selectable(r, c)) { t.ch = ''; melted++; } });
+        if (!melted) break;
+        steps.push({ t: 'melt', snap: this.snap() });
+        continue;
+      }
+      if (sel < 3) break;
       this.shuffle(); this.shuffles++;
       steps.push({ t: 'shuffle', snap: this.snap() });
     }
@@ -689,6 +711,8 @@ export class Engine {
       for (let i = tiles.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; }
       cells.forEach(([r, c], i) => { this.grid[r][c] = tiles[i]; });
       if (this.findMatches({ limit: 1 }).length || this.findWords({ limit: 1 }).length) return;
+      // still stuck: stranded letters melt into gems, and gems lean toward fewer colours
+      if (attempt >= 4) for (const t of tiles) if (!t.sp && t.ch && t.ch !== '*' && this.rng() < 0.5) t.ch = '';
       if (attempt >= 8) for (const t of tiles) if (!t.sp && !t.ch && this.rng() < 0.5) t.col = Math.floor(this.rng() * Math.min(3, this.nColors));
     }
   }
