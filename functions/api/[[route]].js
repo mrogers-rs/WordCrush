@@ -6,7 +6,7 @@
 import BLOCK from '../../lib/blocklist.json';
 
 const MAX_LEVEL = 300;
-const MAX_SCORE = 400000;
+const MAX_SCORE = 20000; // points = 1000 + 250 × moves left
 let ready = false;
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {

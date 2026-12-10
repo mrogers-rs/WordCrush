@@ -6,8 +6,8 @@ export const VALUES = {
 const VOWELS = 'aeiou';
 const VOWEL_W = { a: 9, e: 12, i: 8, o: 8, u: 3.5 };
 const CONS_W = {
-  t: 7, n: 7, r: 7, s: 7.5, l: 5, d: 4.2, h: 3, c: 3.2, m: 3, p: 3, g: 3, b: 2.2, f: 2,
-  y: 2, w: 1.8, k: 1.4, v: 1.1, x: 0.35, j: 0.3, q: 0.35, z: 0.35,
+  t: 8, n: 7.5, r: 7.5, s: 8, l: 5.5, d: 4.5, h: 3.2, c: 3.2, m: 3, p: 3, g: 2.6, b: 2, f: 1.6,
+  y: 1.8, w: 1.6, k: 0.9, v: 0.6, x: 0.12, j: 0.08, q: 0.08, z: 0.1,
 };
 const pick = (w, rng) => {
   let tot = 0; for (const k in w) tot += w[k];

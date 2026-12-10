@@ -36,6 +36,8 @@ export const Store = {
   s: null,
   load() {
     try { this.s = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { this.s = fresh(); }
+    // v2: levels are now board-clearing; best = 1000 + 250 × moves left. Old totals no longer apply.
+    if (!this.s.v2) { this.s.v2 = 1; for (const k in this.s.best) this.s.best[k] = 1000; this.s.pending = {}; this.s.synced = false; }
     if (!this.s.player || !this.s.player.id) this.s.player = fresh().player;
     this.s.boosters = { ...fresh().boosters, ...this.s.boosters };
     return this.s;

@@ -1,7 +1,7 @@
 // Board view: renders the engine's snapshots as DOM tiles, handles drag/tap word input,
 // and animates the engine's step list (clears, blasts, falls, specials...).
-import { VALUES, display } from './letters.js';
-import { ICONS, POWER_ICONS } from './icons.js';
+import { display } from './letters.js';
+import { ICONS, POWER_ICONS, GEM_SVG } from './icons.js';
 import { FX, TILE_COLORS } from './fx.js';
 import { Sound } from './audio.js';
 
@@ -90,13 +90,15 @@ export class BoardView {
     let inner = '<div class="fx"></div>';
     if (t.k === 'L') {
       cls.push(t.ch === '*' ? 'wild' : 'col' + t.col);
+      const gem = !t.ch;
+      if (gem) cls.push(t.sp ? 'gem' : 'gem plain'); else if (t.ch !== '*') cls.push('letter');
       if (t.sp) cls.push('sp-' + t.sp);
       if (t.gold) cls.push('gold');
       if (t.fog) cls.push('fog');
       if (t.lock) cls.push('locked');
       if (t.timer) cls.push('timer', t.timer <= 3 ? 'urgent' : '');
-      inner += `<span class="ch${t.ch === 'q' ? ' qu' : ''}">${display(t.ch)}</span>`;
-      if (t.ch !== '*') inner += `<span class="v">${(VALUES[t.ch] + (t.ch === 'q' ? 1 : 0)) * (t.gold ? 3 : 1)}</span>`;
+      if (gem) { if (t.sp !== 'pw') inner += `<span class="gm">${GEM_SVG[t.col] || GEM_SVG[0]}</span>`; }
+      else inner += `<span class="ch${t.ch === 'q' ? ' qu' : ''}">${display(t.ch)}</span>`;
       if (BADGE[t.sp]) inner += `<span class="badge" style="${t.sp === 'rv' ? 'transform:rotate(-45deg)' : t.sp === 'rh' ? 'transform:rotate(45deg)' : ''}">${BADGE[t.sp]}</span>`;
       if (t.sp === 'pw') inner += `<span class="badge">${POWER_ICONS[this.eng.L.w || 0]}</span>`;
       if (t.timer) inner += `<span class="badge">${t.timer}</span>`;
@@ -269,9 +271,10 @@ export class BoardView {
       g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = w; g.strokeStyle = style; g.shadowBlur = blur; g.shadowColor = style;
       g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke();
     };
-    const valid = this.ctrl.previewValid;
-    draw(this.cell * 0.34, valid ? 'rgba(124,245,138,.55)' : 'rgba(255,255,255,.45)', 14);
-    draw(this.cell * 0.12, color || (valid ? '#eaffea' : '#ffffff'), 0);
+    const valid = this.ctrl.previewValid, kind = this.ctrl.previewKind;
+    const glow = !valid ? 'rgba(255,255,255,.45)' : kind === 'word' ? 'rgba(255,225,122,.75)' : (TILE_COLORS[this.ctrl.previewCol] || '#7cf58a');
+    draw(this.cell * 0.34, glow, 14);
+    draw(this.cell * 0.12, color || (valid ? (kind === 'word' ? '#fff6cf' : '#ffffff') : '#ffffff'), 0);
     g.shadowBlur = 0;
     for (const p of pts) { g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, p.y, this.cell * 0.09, 0, Math.PI * 2); g.fill(); }
   }
@@ -357,7 +360,15 @@ export class BoardView {
             if (h.kind === 'fog') { const p = this.pt(h.r, h.c); FX.sparkle(p.x, p.y, 6, '#d8ccff'); }
           }
           if (s.hits.some(h => h.kind === 'crate' || h.kind === 'lava')) Sound.thud();
-          if (s.word) { Sound.word(s.word.length); const last = s.path[s.path.length - 1]; this.floatText('+' + s.pts, last.r, last.c, s.pts >= 300); }
+          for (const [r, c] of s.splash || []) { const p = this.pt(r, c); FX.sparkle(p.x, p.y, 8, '#fff6cf'); }
+          const last = s.path[s.path.length - 1];
+          if (s.kind === 'word') {
+            Sound.word(s.word.length);
+            if (last) this.floatText(s.free ? 'Free move!' : s.word.toUpperCase(), last.r, last.c, s.free);
+          } else if (s.kind === 'match') {
+            Sound.match(s.path.length);
+            if (last && s.path.length >= 5) this.floatText('×' + s.path.length, last.r, last.c, true);
+          }
           this.setPath([]);
           await wait(fast ? 120 : 260 + s.path.length * 25);
           this.sync(s.snap);
@@ -385,7 +396,6 @@ export class BoardView {
           const distOf = id => { const el = this.els.get(id); return el ? Math.hypot(el._r - s.r, el._c - s.c) : 0; };
           for (const id of ids) this.popTile(id, (fast ? 20 : 45) * distOf(id), 1.2);
           for (const h of s.hits) if (!ids.has(h.id)) { const el = this.els.get(h.id); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
-          if (s.pts) this.floatText('+' + s.pts, s.r, s.c, true);
           await wait(fast ? 180 : 380);
           this.sync(s.snap);
           break;
@@ -440,7 +450,7 @@ export class BoardView {
         }
         case 'shuffle': {
           Sound.shuffle();
-          this.ctrl.banner('Shuffle!', 'No more words — mixing it up');
+          this.ctrl.banner('Shuffle!', 'No more moves — mixing it up');
           await wait(300);
           for (const el of this.els.values()) el.style.setProperty('--dur', '450ms');
           this.sync(s.snap, { dur: 450 });

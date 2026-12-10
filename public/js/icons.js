@@ -28,7 +28,7 @@ export const ICONS = {
   crate: () => S(`<rect x="6" y="6" width="52" height="52" rx="6" fill="#a3683b" stroke="#5b3217" stroke-width="4"/><rect x="12" y="12" width="40" height="40" fill="none" stroke="#b8804e" stroke-width="3"/><path d="M12 12l40 40M52 12L12 52" stroke="#5b3217" stroke-width="5"/>`),
   lava: () => S(`<path d="M8 40c0-16 10-30 24-34 14 4 24 18 24 34a24 24 0 0 1-48 0z" fill="#ff6a1a" stroke="#fff" stroke-width="3"/><path d="M20 40c0-8 6-16 12-18 6 2 12 10 12 18a12 12 0 0 1-24 0z" fill="#ffd34d"/>`),
   relic: () => S(`<circle cx="32" cy="32" r="24" fill="#e7d6ff" stroke="#fff" stroke-width="4"/><circle cx="32" cy="32" r="24" fill="url(#rg)"/><defs><radialGradient id="rg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#e7d6ff"/><stop offset="1" stop-color="#8a5cd0"/></radialGradient></defs><circle cx="24" cy="23" r="6" fill="#fff" opacity=".9"/>`),
-  gold: () => { const [d, f] = g('#fff2a8', '#e59a00'); return S(`${d}<rect x="8" y="8" width="48" height="48" rx="12" fill="${f}" stroke="#fff" stroke-width="4"/><text x="32" y="44" font-size="30" font-family="Fredoka,sans-serif" font-weight="700" text-anchor="middle" fill="#fff" stroke="#b86b00" stroke-width="1.5">×3</text>`); },
+  gold: () => { const [d, f] = g('#fff2a8', '#e59a00'); return S(`${d}<rect x="8" y="8" width="48" height="48" rx="12" fill="${f}" stroke="#fff" stroke-width="4"/><path d="M32 16l4.7 9.6 10.6 1.5-7.7 7.5 1.8 10.5L32 40.2l-9.4 4.9 1.8-10.5-7.7-7.5 10.6-1.5z" fill="#fff" stroke="#b86b00" stroke-width="1.5" stroke-linejoin="round"/>`); },
   timer: () => S(`<circle cx="32" cy="36" r="22" fill="#222" stroke="#ffb30f" stroke-width="4"/><path d="M32 36V22M32 36l9 6" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="26" y="4" width="12" height="8" rx="2" fill="#ffb30f"/>`),
   mono: () => S(`<rect x="4" y="22" width="18" height="20" rx="5" fill="#6cc4ff" stroke="#fff" stroke-width="2"/><rect x="23" y="22" width="18" height="20" rx="5" fill="#6cc4ff" stroke="#fff" stroke-width="2"/><rect x="42" y="22" width="18" height="20" rx="5" fill="#6cc4ff" stroke="#fff" stroke-width="2"/><text x="32" y="16" font-size="13" font-family="Fredoka,sans-serif" font-weight="700" text-anchor="middle" fill="#fff">×2</text>`),
   score: () => ICONS.star(),
@@ -62,3 +62,27 @@ export function hydrateIcons(root = document) {
     if (name) { el.innerHTML = icon(name.slice(4)); el.dataset.done = 1; }
   });
 }
+
+// Candy gem shapes, one per colour: heart, star, hexagon, diamond, drop.
+const GEM_COLS = [['#ff9db3', '#ff3d6b', '#a3123a'], ['#ffe28a', '#ffa41c', '#b55d00'], ['#9dffc6', '#1fc46e', '#0b6b3a'], ['#a8dcff', '#2f7cf0', '#163f9e'], ['#e4c2ff', '#9552ec', '#4f1f99']];
+const GEM_PATHS = [
+  'M32 56C18 46 6 36 6 22 6 12 14 6 22 6c5 0 8 2 10 6 2-4 5-6 10-6 8 0 16 6 16 16 0 14-12 24-26 34z',
+  'M32 4l8.2 16.6 18.3 2.7-13.2 12.9 3.1 18.2L32 45.8 15.6 54.4l3.1-18.2L5.5 23.3l18.3-2.7z',
+  'M32 4l24 13.5v29L32 60 8 46.5v-29z',
+  'M32 3l27 29-27 29L5 32z',
+  'M32 4C40 18 54 28 54 42a22 22 0 0 1-44 0C10 28 24 18 32 4z',
+];
+const GEM_FACETS = [
+  '<path d="M18 14c-5 0-8 4-8 9" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".8"/>',
+  '<path d="M32 12l4 9M24 24h-9" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".75"/>',
+  '<path d="M32 4v18M8 17.5l14 8M56 17.5l-14 8M22 25.5h20v15H22z" stroke="#fff" stroke-width="2" fill="none" opacity=".45"/><path d="M14 20l10-6" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>',
+  '<path d="M5 32h54M32 3l-11 29 11 29 11-29z" stroke="#fff" stroke-width="2" fill="none" opacity=".45"/><path d="M20 20l7-8" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/>',
+  '<path d="M20 36c0-6 4-12 8-16" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".8"/>',
+];
+export const GEM_SVG = GEM_PATHS.map((d, i) => {
+  const [a, b, k] = GEM_COLS[i];
+  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="gg${i}" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${k}"/></radialGradient></defs>
+  <path d="${d}" fill="${k}" transform="translate(0 3)" opacity=".55"/><path d="${d}" fill="url(#gg${i})" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>${GEM_FACETS[i]}</svg>`;
+});
+ICONS.word = () => S(`<rect x="3" y="14" width="18" height="36" rx="5" fill="#ff5a7a" stroke="#fff" stroke-width="2.5"/><rect x="23" y="14" width="18" height="36" rx="5" fill="#2f7cf0" stroke="#fff" stroke-width="2.5"/><rect x="43" y="14" width="18" height="36" rx="5" fill="#1fc46e" stroke="#fff" stroke-width="2.5"/><text x="12" y="39" font-size="17" font-family="Fredoka,sans-serif" font-weight="700" text-anchor="middle" fill="#fff">W</text><text x="32" y="39" font-size="17" font-family="Fredoka,sans-serif" font-weight="700" text-anchor="middle" fill="#fff">O</text><text x="52" y="39" font-size="17" font-family="Fredoka,sans-serif" font-weight="700" text-anchor="middle" fill="#fff">W</text>`);
+export const gemIcon = col => `<span class="gemi">${GEM_SVG[col]}</span>`;

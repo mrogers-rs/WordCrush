@@ -6,7 +6,7 @@ import { hydrateIcons, icon, POWER_ICONS } from './icons.js';
 import { Sound } from './audio.js';
 import { FX } from './fx.js';
 import { MapView, decoSVG } from './map.js';
-import { Game, goalIcon, goalText } from './game.js';
+import { Game, goalIcon, goalText, starRule } from './game.js';
 import { LB } from './leaderboard.js';
 import { $, openModal, toast, fmt, esc, confirmBox, closeAll } from './ui.js';
 
@@ -74,6 +74,7 @@ const app = {
   show(name) {
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === name));
     this.screen = name;
+    Sound.music(name === 'game' ? 'game' : 'home');
   },
 
   applyTheme(w, soft = false) {
@@ -151,8 +152,9 @@ const app = {
         : `<div class="ribbon" style="--rb1:${w.bg[1]};--rb2:${w.accent}"><small>${esc(w.name)}</small>Level ${n}</div>`}
       ${tierTxt ? `<div style="margin:4px 0 8px">${tierTxt}</div>` : ''}
       <h3>Goals · ${def.moves} moves</h3>
-      <div class="goal-cards">${def.obj.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${o.t === 'score' ? fmt(o.n) : ['ice', 'crate', 'lava'].includes(o.t) ? 'All' : o.n}</b><small>${goalText(o)}</small></div>`).join('')}</div>
-      ${best ? `<p style="font-size:13px">Your best: <b>${fmt(best)}</b> ${'★'.repeat(s.stars[n] || 0)}</p>` : ''}
+      <div class="goal-cards">${def.obj.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${['ice', 'crate', 'lava'].includes(o.t) ? 'All' : o.n}</b><small>${goalText(o)}</small></div>`).join('')}</div>
+      <p style="font-size:13px;margin:6px 0">${starRule(def)}</p>
+      ${best ? `<p style="font-size:13px">Your best: <b>${'★'.repeat(s.stars[n] || 0)}</b>${best >= 1000 ? ` · ${Math.round((best - 1000) / 250)} moves left` : ''}</p>` : ''}
       ${n >= BOOSTERS.rocket.unlock ? `<h3>Boosters</h3><div class="pre-boosts">${PRE.map(b => {
         const locked = n < BOOSTERS[b].unlock && s.unlocked <= BOOSTERS[b].unlock;
         const c = s.boosters[b] || 0;
@@ -246,11 +248,11 @@ const app = {
       <div class="toggle-row"><span>Music</span><button class="switch ${s.music ? 'on' : ''}" data-k="music"></button></div>
       <div class="toggle-row"><span>Leaderboard name</span><button class="btn btn-sm btn-blue" data-name>${esc(LB.ensureName())}</button></div>
       <h3>How to play</h3>
-      <p style="text-align:left;font-size:14px">• Drag across touching letters (any direction) or tap them one by one to spell words of 3+ letters.<br>
-      • <b>5 letters</b> → Rocket · <b>6</b> → Bomb · <b>7+</b> → Prism. Use specials in a word to fire them; two in one word make a super combo.<br>
-      • Same-colour words score <b>×2</b>. Words that match the world theme score big and charge your World Power.<br>
-      • Words of 4+ letters in a row build a <b>streak</b> multiplier.<br>
-      • Finish with moves to spare for a <b>Word Frenzy</b> bonus!</p>
+      <p style="text-align:left;font-size:14px">• Drag (or tap) through <b>3+ touching tiles</b> — diagonals count.<br>
+      • <b>Match</b>: all the same colour. Gems and letter blocks both count.<br>
+      • <b>Word</b>: letter blocks spelling a word, in any colours. Words splash all 8 neighbours (ice, crates, vines) and <b>4+ letter words are free moves</b>.<br>
+      • Match <b>5</b> / spell <b>4</b> → Rocket · <b>7</b> / <b>5</b> → Bomb · <b>9</b> / <b>6</b> → Prism. Include a special in a move to fire it.<br>
+      • Clear the level goals to win. Finish with moves to spare for more ★ and a bonus frenzy!</p>
       <p style="font-size:12px">Stats: ${Store.s.stats.won} wins · ${fmt(Store.s.stats.words)} words${Store.s.stats.bestWord ? ` · best word <b>${esc(Store.s.stats.bestWord.toUpperCase())}</b>` : ''}</p>
       <div class="row"><button class="btn btn-ghost btn-sm" style="color:#e0234f;box-shadow:inset 0 0 0 2px #f5c2cf" data-reset>Reset progress</button></div>`);
     m.el.querySelectorAll('.switch').forEach(sw => sw.onclick = () => { const k = sw.dataset.k; s[k] = !s[k]; sw.classList.toggle('on', s[k]); Store.save(); this.applySettings(); });

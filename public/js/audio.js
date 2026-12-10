@@ -2,7 +2,7 @@
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31];
 let ctx = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
 const state = { sfx: true, music: true };
-let musicTimer = null, musicStep = 0;
+let musicTimer = null, musicStep = 0, nextNote = 0, theme = 'home';
 
 function ensure() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return true; }
@@ -63,16 +63,62 @@ function tone(freq, { t = 0, dur = 0.18, type = 'sine', vol = 0.3, attack = 0.00
   o.connect(gn); gn.connect(bus);
   o.start(now); o.stop(now + dur + 0.05);
 }
-function noise({ t = 0, dur = 0.3, vol = 0.3, freq = 1200, q = 0.8, type = 'lowpass', sweep = 0.3 } = {}) {
+function noise({ t = 0, dur = 0.3, vol = 0.3, freq = 1200, q = 0.8, type = 'lowpass', sweep = 0.3, bus = sfxBus } = {}) {
   if (!ctx) return;
   const now = ctx.currentTime + t;
   const src = ctx.createBufferSource(); src.buffer = noiseBuf;
   const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(freq, now); f.frequency.exponentialRampToValueAtTime(Math.max(60, freq * sweep), now + dur);
   const gn = ctx.createGain(); gn.gain.setValueAtTime(vol, now); gn.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-  src.connect(f); f.connect(gn); gn.connect(sfxBus);
+  src.connect(f); f.connect(gn); gn.connect(bus);
   src.start(now); src.stop(now + dur + 0.05);
 }
+
+// ---- music ----
+// Two looping themes built from 16th-note steps. Notes are [step, semitone, length].
+const kick = t => tone(150, { t, dur: 0.22, type: 'sine', vol: 0.45, slide: 0.25, bus: musicBus });
+const snare = t => noise({ t, dur: 0.16, vol: 0.16, freq: 2200, type: 'bandpass', q: 0.7, sweep: 0.6, bus: musicBus });
+const hat = (t, v = 0.06) => noise({ t, dur: 0.05, vol: v, freq: 9000, type: 'highpass', sweep: 1, bus: musicBus });
+const HOME_CHORDS = [[0, 4, 7], [-5, -1, 2], [-3, 0, 4], [-7, -3, 0], [0, 4, 7], [-5, -1, 2], [-3, 0, 4], [-7, -3, 0]];
+const HOME_MEL = [
+  [[0, 16, 2], [2, 14, 2], [4, 12, 2], [6, 14, 2], [8, 16, 3], [12, 19, 4]],
+  [[0, 19, 2], [2, 17, 2], [4, 14, 2], [6, 11, 2], [8, 14, 4], [12, 7, 4]],
+  [[0, 9, 2], [2, 12, 2], [4, 16, 2], [6, 12, 2], [8, 14, 2], [10, 16, 2], [12, 21, 4]],
+  [[0, 17, 2], [2, 16, 2], [4, 14, 2], [6, 12, 2], [8, 14, 6]],
+  [[0, 24, 3], [3, 23, 1], [4, 21, 2], [6, 19, 2], [8, 16, 2], [10, 19, 2], [12, 16, 4]],
+  [[0, 14, 2], [2, 16, 2], [4, 19, 2], [6, 23, 2], [8, 26, 4], [12, 23, 4]],
+  [[0, 24, 2], [2, 21, 2], [4, 16, 2], [6, 21, 2], [8, 19, 2], [10, 16, 2], [12, 12, 4]],
+  [[0, 14, 2], [2, 12, 2], [4, 9, 2], [6, 11, 2], [8, 12, 8]],
+];
+const GAME_CHORDS = [[-3, 0, 4, 7], [-7, -3, 0, 4], [0, 4, 7, 11], [-5, -1, 2, 7]];
+const THEMES = {
+  home: {
+    bpm: 116,
+    step(i, t) {
+      const st = 60 / 116 / 4, bar = Math.floor(i / 16) % 8, b = i % 16, ch = HOME_CHORDS[bar];
+      for (const [s0, semi, len] of HOME_MEL[bar]) if (s0 === b) {
+        tone(hz(semi), { t, dur: st * len * 0.95, type: 'square', vol: 0.045, attack: 0.01, bus: musicBus });
+        tone(hz(semi), { t, dur: st * len * 1.1, type: 'triangle', vol: 0.11, attack: 0.01, bus: musicBus });
+      }
+      if (b === 0 || b === 6 || b === 8 || b === 14) tone(hz(ch[0] - 12 - (b === 6 || b === 14 ? 0 : 12)), { t, dur: st * 2.2, type: 'triangle', vol: 0.22, bus: musicBus });
+      if (b === 4 || b === 12) ch.forEach(s => tone(hz(s + 12), { t, dur: st * 1.6, type: 'triangle', vol: 0.05, bus: musicBus }));
+      if (b === 0 || b === 8) kick(t);
+      if (b === 4 || b === 12) snare(t);
+      if (b % 2 === 0) hat(t, b % 4 === 2 ? 0.07 : 0.035);
+    },
+  },
+  game: {
+    bpm: 92,
+    step(i, t) {
+      const st = 60 / 92 / 4, bar = Math.floor(i / 16) % 4, b = i % 16, ch = GAME_CHORDS[bar];
+      if (b === 0) ch.forEach(s => tone(hz(s), { t, dur: st * 15, type: 'sine', vol: 0.08, attack: 0.35, bus: musicBus }));
+      if (b % 2 === 0) { const s = ch[(b / 2 + bar) % 4] + 24; tone(hz(s), { t, dur: 0.3, type: 'triangle', vol: b % 4 === 0 ? 0.08 : 0.045, bus: musicBus }); }
+      if (b === 0 || b === 10) tone(hz(ch[0] - 12), { t, dur: st * 5, type: 'triangle', vol: 0.14, bus: musicBus });
+      if (b === 0) tone(120, { t, dur: 0.18, type: 'sine', vol: 0.18, slide: 0.3, bus: musicBus });
+      if (b % 4 === 2) hat(t, 0.025);
+    },
+  },
+};
 
 export const Sound = {
   unlock() { onGesture(); },
@@ -106,19 +152,30 @@ export const Sound = {
   win() { if (!ensure()) return; [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => tone(hz(12 + s), { t: i * 0.09, type: 'triangle', dur: 0.5, vol: 0.16 })); [0, 4, 7].forEach(s => tone(hz(12 + s), { t: 0.7, dur: 1.2, type: 'sine', vol: 0.1 })); },
   lose() { if (!ensure()) return; [7, 4, 0, -5].forEach((s, i) => tone(hz(12 + s), { t: i * 0.18, type: 'triangle', dur: 0.4, vol: 0.14 })); },
   praise() { if (!ensure()) return; [12, 16, 19, 24].forEach((s, i) => tone(hz(12 + s), { t: i * 0.05, type: 'sine', dur: 0.35, vol: 0.12 })); },
+  match(n) {
+    if (!ensure()) return;
+    for (let i = 0; i < Math.min(n, 9); i++) tone(hz(19 + PENTA[i % PENTA.length]), { t: i * 0.035, type: 'sine', dur: 0.14, vol: 0.12, slide: 1.25 });
+    noise({ dur: 0.12, vol: 0.06, freq: 7000, type: 'highpass', sweep: 1 });
+  },
+  // Pick the music theme: 'home' (title + map) or 'game' (levels)
+  music(name) {
+    if (theme === name) return;
+    theme = name; musicStep = 0;
+    if (ctx) nextNote = ctx.currentTime + 0.12;
+  },
   startMusic() {
     if (!state.music || !ctx || musicTimer) return;
-    const prog = [[0, 4, 7, 11], [-3, 0, 4, 7], [-7, -3, 0, 5], [-5, -1, 2, 7]];
-    const tickLen = 0.28;
+    nextNote = ctx.currentTime + 0.1; musicStep = 0;
     musicTimer = setInterval(() => {
       if (!ctx || ctx.state !== 'running') return;
-      const bar = Math.floor(musicStep / 16) % prog.length, beat = musicStep % 16;
-      const chord = prog[bar];
-      if (beat === 0) chord.forEach(s => tone(hz(s), { dur: tickLen * 15, type: 'sine', vol: 0.1, attack: 0.4, bus: musicBus }));
-      if (beat % 2 === 0) { const s = chord[(beat / 2 + bar) % 4] + 24; tone(hz(s), { dur: 0.35, type: 'triangle', vol: (beat % 4 === 0 ? 0.09 : 0.05), bus: musicBus }); }
-      if (beat === 0 || beat === 8) tone(hz(chord[0] - 12), { dur: 1.2, type: 'triangle', vol: 0.12, bus: musicBus });
-      musicStep++;
-    }, tickLen * 1000);
+      if (nextNote < ctx.currentTime - 0.2) nextNote = ctx.currentTime + 0.05;
+      while (nextNote < ctx.currentTime + 0.2) {
+        const T = THEMES[theme];
+        T.step(musicStep, nextNote - ctx.currentTime);
+        musicStep++;
+        nextNote += 60 / T.bpm / 4;
+      }
+    }, 40);
   },
   stopMusic() { clearInterval(musicTimer); musicTimer = null; },
 };

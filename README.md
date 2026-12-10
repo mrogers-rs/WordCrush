@@ -1,35 +1,36 @@
 # SuperWordCrush
 
-A polished, mobile-first web puzzle game that fuses **match-3 saga mechanics** with **word spelling**.
-Spell words by dragging across (or tapping) touching letters, build Rockets, Bombs and Prisms from long words,
-smash blockers, and climb a **global leaderboard** across **300 levels in 10 themed worlds**.
+A polished, mobile-first web puzzle game that fuses **gem matching** with **word finding**. The board mixes candy
+gems and letter blocks: drag through same-colour tiles to match them, or through letter blocks to spell a word.
+Clear each level's board goals across **300 levels in 10 themed worlds**, with a **global leaderboard**.
 
 ## Gameplay
 
-- **Spell** words of 3+ letters by dragging through adjacent tiles (all 8 directions) or tapping them one by one
-  (tap the last letter again, press ✓, or hit Enter to submit). ~100k-word dictionary.
-- **Specials** — 5 letters → **Rocket** (clears a row/column), 6 → **Bomb** (3×3 blast), 7+ → **Prism**
-  (clears every tile that shares a letter with your word). Spell through a special to fire it; two specials in one
-  word fire a super-sized combo, and blasts chain into other specials.
-- **World Power** — every word charges a meter; when full, the world's signature power tile appears.
-- **Scoring** — letter values × length multiplier, **×2 for single-colour words**, theme-word bonuses, and a
-  streak multiplier for consecutive 4+ letter words. Spare moves turn into rockets in the end-of-level **Word Frenzy**.
-- **Goals** — score targets, collect colours/letters, break ice, smash crates, cool lava, drop Pearls, defuse Time
-  Bombs, collect gold, spell long or single-colour words. 1–3 stars per level; HARD and SUPER HARD levels.
+- **One gesture, two moves** — drag (or tap) through 3+ touching tiles in any of the 8 directions.
+  - **Match**: every tile the same colour (gems and letter blocks both count).
+  - **Word**: letter blocks spelling a word, in any colours (~100k-word dictionary). Words splash all 8 neighbours
+    (cracking ice, damaging crates, cutting vines), and **4+ letter words don't cost a move**.
+- **Specials** — match 5 / spell 4 → **Rocket** (row or column), match 7 / spell 5 → **Bomb**, match 9 / spell 6 →
+  **Prism** (clears every tile of its colour). Include a special in a move to fire it; blasts chain.
+- **World Power** — every move charges a meter; when full, the world's signature power tile appears.
+- **Board-clearing goals** — collect gems of a colour, spell N words, break all the ice, smash crates, cool lava,
+  drop Pearls, defuse Time Bombs, collect gold. **Stars depend on moves left** when you finish; spare moves become
+  rockets in the end-of-level bonus frenzy. Leaderboard points = 1000 + 250 × moves left per level.
 - **Boosters** — Hammer, Shuffle, Swap, Wild Star (in-game) and Rockets, Bomb, Head Start (pre-level). Earned from
   wins, every-5th-level gifts, world completion, 7-day daily gifts and Star Chests (every 30 stars), or bought with coins.
+- **Music** — synthesised home-screen theme and a calmer in-level theme (Web Audio, no audio files).
 
 | # | World | Twist | World Power |
 |---|-------|-------|-------------|
-| 1 | Sugarleaf Meadows | Basics, colour & letter goals, first ice | Blossom Burst |
+| 1 | Sugarleaf Meadows | Basics: gems, words, first ice | Blossom Burst |
 | 2 | Frostfall Peaks | Double-layered ice | Blizzard |
 | 3 | Coral Lagoon | Drop Pearls to the floor | Tidal Wave |
 | 4 | Ember Forge | Iron crates & spreading lava | Meteor Shower |
 | 5 | Clockwork City | Time Bombs count down | Gear Spin |
-| 6 | Moonlit Hollow | Fog hides letters | Lantern |
+| 6 | Moonlit Hollow | Fog hides tiles | Lantern |
 | 7 | Emerald Ruins | Vines lock tiles in place | Machete |
-| 8 | Sunscorch Dunes | Scarce vowels, golden ×3 tiles | Sandstorm |
-| 9 | Neon Arcade | Long-word & colour-word challenges | Laser Grid |
+| 8 | Sunscorch Dunes | Scarce vowels, golden tiles | Sandstorm |
+| 9 | Neon Arcade | Letter-heavy boards, word goals | Laser Grid |
 | 10 | Starfall Nebula | Gravity flips + everything returns | Supernova |
 
 ## Project layout

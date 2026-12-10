@@ -1,10 +1,15 @@
-// Pure game engine: board state, word validation, scoring, specials, blockers, gravity
-// and objectives. No DOM access, so it runs in the browser and in Node (level calibration).
-// Every action returns a list of "steps"; each step carries a snapshot of the board after
-// it was applied, which the UI animates one by one.
-import { VALUES, nextLetter, isVowel, spelled } from './letters.js';
+// Pure game engine: board state, matching & spelling, specials, blockers, gravity and
+// objectives. No DOM access, so it runs in the browser and in Node (level calibration).
+//
+// The board holds coloured tiles. Some are plain gems, some are letter blocks.
+// One gesture, two kinds of move (both need 3+ touching tiles, any direction):
+//   MATCH — every tile the same colour. Clears them.
+//   WORD  — every tile a letter block, spelling a word (any colours). Clears them and
+//           splashes all 8 neighbours (cracks ice, damages blockers). 4+ letters = free move.
+// Every action returns "steps"; each step carries a snapshot of the board after it was
+// applied, which the UI animates one by one.
+import { nextLetter, isVowel, spelled } from './letters.js';
 
-export const LEN_MULT = [0, 1, 1, 1, 1.5, 2, 2.6, 3.2, 4, 5, 6, 7, 8, 9, 10];
 const D8 = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
 const D4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
@@ -21,9 +26,13 @@ export const SPECIAL_INFO = {
   rh: { name: 'Rocket', desc: 'Clears its whole row' },
   rv: { name: 'Rocket', desc: 'Clears its whole column' },
   bomb: { name: 'Bomb', desc: 'Blasts everything around it' },
-  prism: { name: 'Prism', desc: 'Clears every tile sharing a letter with your word' },
+  prism: { name: 'Prism', desc: 'Clears every tile of its colour' },
   pw: { name: 'World Power', desc: '' },
 };
+// Tiles needed to build a special
+export const MATCH_SPECIAL = { rocket: 5, bomb: 7, prism: 9 };
+export const WORD_SPECIAL = { rocket: 4, bomb: 5, prism: 6 };
+export const FREE_WORD_LEN = 4;
 
 export class Engine {
   constructor(level, { trie, hintTrie = null, rng = Math.random, themeWords = new Set() } = {}) {
@@ -35,18 +44,19 @@ export class Engine {
     this.rows = level.rows;
     this.cols = level.cols;
     this.nColors = level.colors || 5;
+    this.letterRate = level.letters ?? 0.45;
     this.nextId = 1;
     this.moves = level.moves;
-    this.movesUsed = 0;
+    this.turns = 0;
     this.score = 0;
-    this.streak = 0;
     this.meter = 0;
     this.meterCap = level.meter || 30;
     this.gravity = 1; // 1 = down, -1 = up
     this.status = 'play';
     this.loseReason = null;
+    this.movesLeftAtWin = 0;
     this.relicsSpawned = 0;
-    this.stats = { color: Array(5).fill(0), letters: {}, relic: 0, gold: 0, timer: 0, long: 0, theme: 0, mono: 0, words: 0, best: '' };
+    this.stats = { color: Array(5).fill(0), relic: 0, gold: 0, timer: 0, words: 0, matches: 0, theme: 0, free: 0, best: '' };
     this.mask = []; this.grid = []; this.ice = [];
     this.initialIce = 0;
     this.parseLayout();
@@ -71,13 +81,13 @@ export class Engine {
           case 'I': this.ice[r][c] = 2; break;
           case '1': case '2': case '3': this.grid[r][c] = this.mk({ k: 'C', hp: +ch }); break;
           case 'v': this.grid[r][c] = this.mk({ k: 'V' }); break;
-          case 'l': this.grid[r][c] = this.newLetter({ lock: 1 }); break;
-          case 'k': this.ice[r][c] = 1; this.grid[r][c] = this.newLetter({ lock: 1 }); break;
-          case 'f': this.grid[r][c] = this.newLetter({ fog: 1 }); break;
-          case 'g': this.ice[r][c] = 1; this.grid[r][c] = this.newLetter({ fog: 1 }); break;
-          case 't': this.grid[r][c] = this.newLetter({ timer: (this.L.timers && this.L.timers.start) || 9 }); break;
+          case 'l': this.grid[r][c] = this.newGem({ lock: 1 }); break;
+          case 'k': this.ice[r][c] = 1; this.grid[r][c] = this.newGem({ lock: 1 }); break;
+          case 'f': this.grid[r][c] = this.newGem({ fog: 1 }); break;
+          case 'g': this.ice[r][c] = 1; this.grid[r][c] = this.newGem({ fog: 1 }); break;
+          case 't': this.grid[r][c] = this.newGem({ timer: (this.L.timers && this.L.timers.start) || 9 }); break;
           case 'r': this.grid[r][c] = this.mk({ k: 'R' }); this.relicsSpawned++; break;
-          case 'o': this.grid[r][c] = this.newLetter({ gold: 1 }); break;
+          case 'o': this.grid[r][c] = this.newGem({ gold: 1 }); break;
         }
       }
     }
@@ -95,10 +105,12 @@ export class Engine {
     });
     return counts;
   }
+  pickLetter() { return nextLetter(this.letterCounts(), this.rng, this.L.vowels || 0.42); }
 
-  newLetter(props = {}) {
-    const ch = nextLetter(this.letterCounts(), this.rng, this.L.vowels || 0.4);
-    return this.mk({ k: 'L', ch, col: Math.floor(this.rng() * this.nColors), ...props });
+  newGem(props = {}) {
+    const letter = props.letter ?? (this.rng() < this.letterRate);
+    delete props.letter;
+    return this.mk({ k: 'L', ch: letter ? this.pickLetter() : '', col: Math.floor(this.rng() * this.nColors), ...props });
   }
 
   fillBoard(initial) {
@@ -106,27 +118,27 @@ export class Engine {
       for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
         if (!this.mask[r][c]) continue;
         const t = this.grid[r][c];
-        if (!t) this.grid[r][c] = this.newLetter();
-        else if (t.k === 'L' && attempt > 0 && !t.sp) { t.ch = ''; }
+        if (!t) this.grid[r][c] = this.newGem();
       }
-      if (attempt > 0) this.eachTile(t => { if (t.k === 'L' && t.ch === '') t.ch = nextLetter(this.letterCounts(), this.rng, this.L.vowels || 0.4); });
-      if (initial) {
-        // Place relics on the top row initially
+      if (attempt > 0) {
+        this.eachTile(t => { if (t.k === 'L' && !t.sp) { t.col = Math.floor(this.rng() * this.nColors); t.ch = ''; } });
+        this.eachTile(t => { if (t.k === 'L' && !t.sp && this.rng() < this.letterRate) t.ch = this.pickLetter(); });
+      }
+      if (initial && attempt === 0) {
         const rl = this.L.relics;
-        if (rl && attempt === 0) {
+        if (rl) {
           const want = Math.min(rl.max || 1, rl.total) - this.countKind('R');
           const top = this.spawnEdgeCells();
           for (let i = 0; i < want && top.length; i++) {
-            const idx = Math.floor(this.rng() * top.length);
-            const [r, c] = top.splice(idx, 1)[0];
+            const [r, c] = top.splice(Math.floor(this.rng() * top.length), 1)[0];
             const t = this.grid[r][c];
             if (t && t.k === 'L' && !t.lock && !t.fog && !t.timer) { this.grid[r][c] = this.mk({ k: 'R' }); this.relicsSpawned++; }
           }
         }
       }
-      const words = this.findWords({ trie: this.hintTrie, limit: 40, minLen: 3 });
-      const long = words.filter(w => w.word.length >= 4).length;
-      if (words.length >= 12 && long >= 4) return;
+      const words = this.findWords({ trie: this.hintTrie, limit: 12, minLen: 3, maxLen: 6 });
+      const matches = this.findMatches({ limit: 6 });
+      if (words.length >= 4 && matches.length >= 3) return;
     }
   }
 
@@ -178,31 +190,26 @@ export class Engine {
     return (this.L.obj || []).map(o => {
       let have = 0, need = o.n;
       switch (o.t) {
-        case 'score': have = this.score; break;
         case 'color': have = this.stats.color[o.c]; break;
-        case 'letter': have = this.stats.letters[o.ch] || 0; break;
         case 'ice': need = this.initialIce; have = this.initialIce - rem.ice; break;
         case 'crate': need = this.initial ? this.initial.crates : 0; have = need - rem.crates; break;
         case 'lava': have = rem.lava === 0 ? 1 : 0; need = 1; break;
         case 'relic': have = this.stats.relic; break;
         case 'gold': have = this.stats.gold; break;
         case 'timer': have = this.stats.timer; break;
-        case 'long': have = this.stats.long; break;
-        case 'mono': have = this.stats.mono; break;
-        case 'theme': have = this.stats.theme; break;
+        case 'word': have = this.stats.words; break;
       }
       return { ...o, have: Math.min(have, need), need, done: have >= need };
     });
   }
   objectivesDone() { return this.objectiveProgress().every(o => o.done); }
-  starsFor(score) { const s = this.L.stars || [0, 0, 0]; return score >= s[2] ? 3 : score >= s[1] ? 2 : 1; }
+  // Stars depend on moves left when the goals are complete.
+  starsFor(left = this.movesLeftAtWin) { const s = this.L.stars || [0, 2, 5]; return left >= s[2] ? 3 : left >= s[1] ? 2 : 1; }
+  points() { return 1000 + 250 * this.movesLeftAtWin; }
 
-  // ---------- words ----------
-  pathWord(path) { // all concrete letters, '*' for wildcards
-    return path.map(([r, c]) => spelled(this.grid[r][c].ch)).join('');
-  }
+  // ---------- paths ----------
   validPath(path) {
-    if (path.length < 2) return false;
+    if (path.length < 1) return false;
     const seen = new Set();
     for (let i = 0; i < path.length; i++) {
       const [r, c] = path[i];
@@ -214,12 +221,13 @@ export class Engine {
     }
     return true;
   }
-  // Resolve a path into a dictionary word (handles wildcards); null if not a word.
+  isWild(t) { return t.ch === '*'; }
+  // Resolve letters into a dictionary word (handles wildcards); null if not a word.
   resolveWord(path) {
-    if (!this.validPath(path)) return null;
-    const parts = path.map(([r, c]) => spelled(this.grid[r][c].ch));
+    const parts = [];
+    for (const [r, c] of path) { const t = this.grid[r][c]; if (!t.ch) return null; parts.push(spelled(t.ch)); }
     const letters = parts.join('');
-    if (letters.length < 3) return null;
+    if (path.length < 3) return null;
     if (!letters.includes('*')) return this.trie.has(letters) ? letters : null;
     let best = null;
     const T = this.trie;
@@ -236,39 +244,30 @@ export class Engine {
     go(0, 0, '');
     return best;
   }
-
-  scoreWord(path, word) {
-    let sum = 0;
-    const cols = new Set();
+  matchColor(path) {
+    let col = null;
     for (const [r, c] of path) {
       const t = this.grid[r][c];
-      if (t.ch === '*') continue;
-      sum += (VALUES[t.ch] + (t.ch === 'q' ? 1 : 0)) * (t.gold ? 3 : 1);
-      cols.add(t.col);
+      if (this.isWild(t)) continue;
+      if (col === null) col = t.col; else if (t.col !== col) return null;
     }
-    const len = word.length;
-    let pts = sum * LEN_MULT[Math.min(len, LEN_MULT.length - 1)] * 10;
-    const mono = path.length >= 3 && cols.size === 1;
-    const theme = this.theme.has(word);
-    if (mono) pts *= 2;
-    if (theme) pts = pts * 1.5 + 150;
-    const streak = len >= 4 ? this.streak + 1 : 0;
-    const mult = 1 + Math.min(Math.max(streak - 1, 0), 5) * 0.1;
-    pts *= mult;
-    return { pts: Math.round(pts / 10) * 10, mono, theme, streak, mult };
+    return col;
   }
-
-  preview(path) {
+  // { type: 'word'|'match', word?, col? } or null
+  classify(path) {
+    if (path.length < 3 || !this.validPath(path)) return null;
     const word = this.resolveWord(path);
-    if (!word) return { valid: false, letters: this.validPath(path) || path.length < 2 ? this.pathWord(path) : '' };
-    return { valid: true, word, ...this.scoreWord(path, word), make: this.specialFor(path) };
+    if (word) return { type: 'word', word, col: this.matchColor(path) };
+    const col = this.matchColor(path);
+    if (col !== null) return { type: 'match', col };
+    return null;
   }
 
-  specialFor(path) {
-    const n = path.length;
-    if (n >= 7) return 'prism';
-    if (n === 6) return 'bomb';
-    if (n === 5) {
+  specialFor(path, type) {
+    const n = path.length, T = type === 'word' ? WORD_SPECIAL : MATCH_SPECIAL;
+    if (n >= T.prism) return 'prism';
+    if (n >= T.bomb) return 'bomb';
+    if (n >= T.rocket) {
       let dx = 0, dy = 0;
       for (let i = 1; i < n; i++) { dx += Math.abs(path[i][1] - path[i - 1][1]); dy += Math.abs(path[i][0] - path[i - 1][0]); }
       return dx >= dy ? 'rh' : 'rv';
@@ -276,32 +275,39 @@ export class Engine {
     return null;
   }
 
-  // Enumerate words on the board. Returns [{word, path}] (one path per distinct word).
-  findWords({ trie = this.trie, minLen = 3, maxLen = 10, limit = Infinity } = {}) {
+  preview(path) {
+    const cls = this.classify(path);
+    if (!cls) return { valid: false };
+    const free = cls.type === 'word' && path.length >= FREE_WORD_LEN;
+    return { valid: true, ...cls, theme: cls.type === 'word' && this.theme.has(cls.word), make: this.specialFor(path, cls.type), free };
+  }
+
+  // ---------- search (hints, bot, playability) ----------
+  findWords({ trie = this.trie, minLen = 3, maxLen = 8, limit = Infinity } = {}) {
     const found = new Map();
     const T = trie;
     const R = this.rows, C = this.cols;
     const used = new Uint8Array(R * C);
     const path = [];
     let stop = false;
+    const isLetter = (r, c) => this.selectable(r, c) && !!this.grid[r][c].ch;
     const dfs = (r, c, node, acc) => {
       if (stop) return;
       const t = this.grid[r][c];
-      const parts = t.ch === '*' ? null : spelled(t.ch);
       const nodes = [];
-      if (parts) { const n = T.walk(node, parts); if (n !== -1) nodes.push([n, acc + parts]); }
+      if (t.ch !== '*') { const s = spelled(t.ch); const n = T.walk(node, s); if (n !== -1) nodes.push([n, acc + s]); }
       else for (let k = T.fc[node]; k !== -1; k = T.ns[k]) nodes.push([k, acc + String.fromCharCode(97 + T.ch[k])]);
       if (!nodes.length) return;
       used[r * C + c] = 1; path.push([r, c]);
       for (const [n, w] of nodes) {
-        if (T.term[n] && w.length >= minLen && !found.has(w)) {
+        if (T.term[n] && w.length >= minLen && path.length >= 3 && !found.has(w)) {
           found.set(w, path.slice());
           if (found.size >= limit) { stop = true; break; }
         }
         if (w.length < maxLen && T.fc[n] !== -1) {
           for (const [dr, dc] of D8) {
             const nr = r + dr, nc = c + dc;
-            if (nr < 0 || nc < 0 || nr >= R || nc >= C || used[nr * C + nc] || !this.selectable(nr, nc)) continue;
+            if (nr < 0 || nc < 0 || nr >= R || nc >= C || used[nr * C + nc] || !isLetter(nr, nc)) continue;
             dfs(nr, nc, n, w);
             if (stop) break;
           }
@@ -310,81 +316,131 @@ export class Engine {
       }
       used[r * C + c] = 0; path.pop();
     };
-    for (let r = 0; r < R && !stop; r++) for (let c = 0; c < C && !stop; c++) if (this.selectable(r, c)) dfs(r, c, 0, '');
-    return [...found].map(([word, p]) => ({ word, path: p }));
+    for (let r = 0; r < R && !stop; r++) for (let c = 0; c < C && !stop; c++) if (isLetter(r, c)) dfs(r, c, 0, '');
+    return [...found].map(([word, p]) => ({ word, path: p, type: 'word' }));
+  }
+
+  // Same-colour chains: one long path per connected group (plus shorter variants).
+  findMatches({ limit = Infinity, maxLen = 10 } = {}) {
+    const R = this.rows, C = this.cols;
+    const seen = new Uint8Array(R * C);
+    const out = [];
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      if (seen[r * C + c] || !this.selectable(r, c) || this.isWild(this.grid[r][c])) continue;
+      const col = this.grid[r][c].col;
+      const group = [];
+      const stack = [[r, c]]; seen[r * C + c] = 1;
+      while (stack.length) {
+        const [a, b] = stack.pop(); group.push([a, b]);
+        for (const [dr, dc] of D8) {
+          const nr = a + dr, nc = b + dc;
+          if (nr < 0 || nc < 0 || nr >= R || nc >= C || seen[nr * C + nc] || !this.selectable(nr, nc)) continue;
+          const t = this.grid[nr][nc];
+          if (t.col !== col || this.isWild(t)) continue;
+          seen[nr * C + nc] = 1; stack.push([nr, nc]);
+        }
+      }
+      if (group.length < 3) continue;
+      // longest simple path through the group (bounded search)
+      const inG = new Set(group.map(([a, b]) => a * 64 + b));
+      let best = [], budget = 3000;
+      const used = new Set();
+      const p = [];
+      const dfs = (a, b) => {
+        if (budget-- <= 0 || best.length >= Math.min(group.length, maxLen)) return;
+        used.add(a * 64 + b); p.push([a, b]);
+        if (p.length > best.length) best = p.slice();
+        if (p.length < maxLen) for (const [dr, dc] of D8) { const k = (a + dr) * 64 + b + dc; if (inG.has(k) && !used.has(k)) dfs(a + dr, b + dc); }
+        used.delete(a * 64 + b); p.pop();
+      };
+      for (const [a, b] of group) { dfs(a, b); if (best.length >= Math.min(group.length, maxLen)) break; }
+      if (best.length >= 3) {
+        out.push({ path: best, type: 'match', col });
+        if (best.length > 4) out.push({ path: best.slice(0, 4), type: 'match', col });
+        if (best.length > 3) out.push({ path: best.slice(0, 3), type: 'match', col });
+      }
+      if (out.length >= limit) return out;
+    }
+    return out;
   }
 
   hint() {
-    const words = this.findWords({ trie: this.hintTrie, minLen: 3, maxLen: 7, limit: 400 });
-    if (!words.length) return null;
-    words.sort((a, b) => this.hintValue(b) - this.hintValue(a));
-    const top = words.slice(0, Math.min(5, words.length));
+    const words = this.findWords({ trie: this.hintTrie, minLen: 3, maxLen: 6, limit: 150 });
+    const matches = this.findMatches();
+    const all = [...words, ...matches];
+    if (!all.length) return null;
+    all.sort((a, b) => this.moveValue(b) - this.moveValue(a));
+    const top = all.slice(0, Math.min(4, all.length));
     return top[Math.floor(this.rng() * top.length)];
   }
-  hintValue(w) {
-    const len = w.word.length;
-    return (len >= 4 && len <= 6 ? 10 : len >= 7 ? 6 : 2) + len + this.objectiveValue(w.path) / 60 + this.rng();
+  moveValue(m) {
+    const n = m.path.length;
+    let v = this.objectiveValue(m.path, m.type);
+    if (m.type === 'word') v += 120 + n * 40 + (n >= FREE_WORD_LEN ? 220 : 0);
+    else v += n * 25;
+    const sp = this.specialFor(m.path, m.type);
+    if (sp) v += sp === 'prism' ? 420 : sp === 'bomb' ? 280 : 170;
+    return v;
   }
 
-  // Heuristic value of the tiles in a path toward the level objectives (used by hints and the bot).
-  objectiveValue(path) {
+  // Heuristic value of a move toward the level objectives (hints and the calibration bot).
+  objectiveValue(path, type = 'match') {
     let v = 0;
     const prog = this.objectiveProgress().filter(o => !o.done);
-    const want = t => prog.some(o => (o.t === 'color' && o.c === t.col) || (o.t === 'letter' && o.ch === t.ch) || (o.t === 'gold' && t.gold));
     const inPath = new Set(path.map(([r, c]) => r * 64 + c));
+    const want = t => prog.some(o => (o.t === 'color' && o.c === t.col) || (o.t === 'gold' && t.gold));
     const hit = new Set();
+    const around = type === 'word' ? D8 : D4;
     for (const [r, c] of path) {
       const t = this.grid[r][c];
       if (want(t)) v += 60;
-      if (this.ice[r][c]) v += 45 * this.ice[r][c];
+      if (this.ice[r][c]) v += 50 * this.ice[r][c];
       if (t.timer) v += 120 + Math.max(0, 8 - t.timer) * 60;
       if (t.lock) v += 70;
-      if (t.sp) v += 120;
-      for (const [dr, dc] of D4) {
-        const nr = r + dr, nc = c + dc;
-        if (!this.inside(nr, nc) || inPath.has(nr * 64 + nc) || hit.has(nr * 64 + nc)) continue;
+      if (t.sp) v += 140;
+      for (const [dr, dc] of around) {
+        const nr = r + dr, nc = c + dc, k = nr * 64 + nc;
+        if (!this.inside(nr, nc) || inPath.has(k) || hit.has(k)) continue;
         const n = this.grid[nr][nc];
-        if (n && (n.k === 'C' || n.k === 'V' || n.fog)) { v += n.k === 'V' ? 110 : 70; hit.add(nr * 64 + nc); }
+        if (n && (n.k === 'C' || n.k === 'V' || n.fog)) { v += n.k === 'V' ? 110 : 70; hit.add(k); }
+        else if (type === 'word' && this.ice[nr][nc]) { v += 40; hit.add(k); }
       }
       if (prog.some(o => o.t === 'relic')) {
-        // tiles between a relic and the floor are valuable
         const order = this.colOrder(c);
         const idx = order.indexOf(r);
         for (let i = idx + 1; i < order.length; i++) { const u = this.grid[order[i]][c]; if (u && u.k === 'R') { v += 70; break; } }
       }
     }
-    const monoObj = prog.find(o => o.t === 'mono');
-    if (monoObj && path.length >= 3 && path.every(([r, c]) => this.grid[r][c].col === this.grid[path[0][0]][path[0][1]].col && this.grid[r][c].ch !== '*')) v += 320;
-    const long = prog.find(o => o.t === 'long');
-    if (long && path.length >= long.len) v += 260;
+    if (type === 'word' && prog.some(o => o.t === 'word')) v += 300;
     return v;
   }
 
   // ---------- core move ----------
   play(path) {
     if (this.status !== 'play') return { ok: false };
-    const word = this.resolveWord(path);
-    if (!word) return { ok: false };
+    const cls = this.classify(path);
+    if (!cls) return { ok: false };
     const steps = [];
-    this.moves--; this.movesUsed++;
-    const sc = this.scoreWord(path, word);
-    this.streak = sc.streak;
-    this.stats.words++;
-    if (word.length > this.stats.best.length || (word.length === this.stats.best.length && word > this.stats.best)) this.stats.best = word;
-    const longObj = (this.L.obj || []).find(o => o.t === 'long');
-    if (longObj && path.length >= longObj.len) this.stats.long++;
-    if (sc.theme) this.stats.theme++;
-    if (sc.mono) this.stats.mono++;
-    const make = this.specialFor(path);
+    const isWord = cls.type === 'word';
+    const free = isWord && path.length >= FREE_WORD_LEN;
+    if (!free) this.moves--;
+    this.turns++;
+    if (isWord) {
+      this.stats.words++;
+      if (free) this.stats.free++;
+      if (this.theme.has(cls.word)) this.stats.theme++;
+      if (cls.word.length > this.stats.best.length || (cls.word.length === this.stats.best.length && cls.word > this.stats.best)) this.stats.best = cls.word;
+    } else this.stats.matches++;
+    const theme = isWord && this.theme.has(cls.word);
+    const make = this.specialFor(path, cls.type);
     const last = path[path.length - 1];
     const lastTile = this.grid[last[0]][last[1]];
-    const makeTile = make ? { ch: lastTile.ch === '*' ? word[word.length - 1] : lastTile.ch, col: lastTile.col } : null;
+    const makeCol = cls.col !== null && cls.col !== undefined ? cls.col : lastTile.col;
     const pathSpecials = path.map(([r, c]) => this.grid[r][c]).filter(t => t.sp);
     const big = pathSpecials.length >= 2;
-    const wordLetters = new Set(word.replace(/qu/g, 'q').split(''));
 
-    // 1. clear the word
-    const step = { t: 'word', word, path: path.map(([r, c]) => ({ r, c, id: this.grid[r][c].id })), pts: sc.pts, mono: sc.mono, theme: sc.theme, streak: sc.streak, mult: sc.mult, cleared: [], unlocked: [], hits: [], make };
+    // 1. clear the path
+    const step = { t: 'word', kind: cls.type, word: cls.word || '', col: cls.col, theme, free, path: path.map(([r, c]) => ({ r, c, id: this.grid[r][c].id })), cleared: [], unlocked: [], hits: [], splash: [], make };
     const queue = [];
     const inPath = new Set(path.map(([r, c]) => r * 64 + c));
     for (const [r, c] of path) {
@@ -393,29 +449,29 @@ export class Engine {
       if (t.sp) queue.push({ r, c, sp: t.sp, ch: t.ch, col: t.col, word: true });
       this.removeTile(r, c, step);
     }
-    // adjacent effects (each neighbour hit once)
+    // neighbour effects: matches touch the 4 sides, words splash all 8 neighbours
     const hitSet = new Set();
-    for (const [r, c] of path) for (const [dr, dc] of D4) {
+    for (const [r, c] of path) for (const [dr, dc] of isWord ? D8 : D4) {
       const nr = r + dr, nc = c + dc, key = nr * 64 + nc;
       if (!this.inside(nr, nc) || inPath.has(key) || hitSet.has(key)) continue;
       const n = this.grid[nr][nc];
-      if (!n) continue;
-      if (n.k === 'C' || n.k === 'V' || n.fog) { hitSet.add(key); this.hitBlocker(nr, nc, step); }
+      if (n && (n.k === 'C' || n.k === 'V' || n.fog)) { hitSet.add(key); this.hitBlocker(nr, nc, step); }
+      else if (isWord && this.ice[nr][nc]) { hitSet.add(key); this.ice[nr][nc]--; step.splash.push([nr, nc]); }
+      else if (isWord && n && n.lock) { hitSet.add(key); n.lock = 0; step.unlocked.push(n.id); }
     }
-    this.score += sc.pts;
-    step.score = this.score;
+    this.score += path.length * (isWord ? 60 : 30);
     step.snap = this.snap();
     steps.push(step);
 
     // 2. specials
-    this.fireQueue(queue, steps, { big, wordLetters });
+    this.fireQueue(queue, steps, { big });
 
     // 3. created special
     if (make) {
       let at = null;
       for (let i = path.length - 1; i >= 0 && !at; i--) { const [r, c] = path[i]; if (!this.grid[r][c]) at = [r, c]; }
       if (at) {
-        const t = this.mk({ k: 'L', ch: makeTile.ch, col: makeTile.col, sp: make });
+        const t = this.mk({ k: 'L', ch: '', col: makeCol, sp: make });
         this.grid[at[0]][at[1]] = t;
         steps.push({ t: 'special', id: t.id, sp: make, r: at[0], c: at[1], snap: this.snap() });
       }
@@ -425,40 +481,36 @@ export class Engine {
     this.settle(steps);
 
     // 5. power meter
-    const gain = word.length + (sc.theme ? 8 : 0) + (sc.mono ? 4 : 0) + Math.max(0, word.length - 4) * 2;
-    this.meter += gain;
+    this.meter += isWord ? path.length * 2 + (theme ? 8 : 0) : path.length;
     if (this.meter >= this.meterCap) {
-      this.meter -= this.meterCap;
-      this.meter = Math.min(this.meter, this.meterCap - 1);
-      const t = this.randomPlainLetter();
-      if (t) { t.sp = 'pw'; steps.push({ t: 'power', id: t.id, snap: this.snap() }); }
+      this.meter = Math.min(this.meter - this.meterCap, this.meterCap - 1);
+      const t = this.randomPlainGem();
+      if (t) { t.sp = 'pw'; t.ch = ''; steps.push({ t: 'power', id: t.id, snap: this.snap() }); }
     }
 
     this.afterMove(steps);
-    return { ok: true, word, steps, pts: sc.pts };
+    return { ok: true, type: cls.type, word: cls.word, free, steps };
   }
 
   afterMove(steps) {
-    // lava spread
     if (this.lavaHitThisMove) this.lavaHitThisMove = false;
     else if (this.countKind('V')) this.spreadLava(steps);
-    // timers
     let boom = null;
     this.eachTile((t, r, c) => { if (t.timer) { t.timer--; if (t.timer <= 0 && !boom) boom = { r, c, id: t.id }; } });
     if (this.countRemaining().timers) steps.push({ t: 'tick', snap: this.snap() });
-    // gravity flip
-    if (this.L.flip && this.movesUsed % this.L.flip === 0 && this.status === 'play') {
+    if (this.L.flip && this.turns % this.L.flip === 0 && this.status === 'play') {
       this.gravity = -this.gravity;
       steps.push({ t: 'flip', gravity: this.gravity, snap: this.snap() });
       this.settle(steps);
     }
-    if (this.objectivesDone()) { this.status = 'won'; return; }
+    if (this.objectivesDone()) { this.win(); return; }
     if (boom) { this.status = 'lost'; this.loseReason = 'timer'; steps.push({ t: 'boom', ...boom, snap: this.snap() }); return; }
     if (this.moves <= 0) { this.status = 'lost'; this.loseReason = 'moves'; return; }
     this.ensurePlayable(steps);
   }
+  win() { this.status = 'won'; this.movesLeftAtWin = Math.max(0, this.moves); }
 
-  randomPlainLetter(exclude = new Set()) {
+  randomPlainGem(exclude = new Set()) {
     const c = [];
     this.eachTile(t => { if (t.k === 'L' && !t.sp && !t.lock && !t.fog && !t.timer && t.ch !== '*' && !exclude.has(t.id)) c.push(t); });
     return c.length ? c[Math.floor(this.rng() * c.length)] : null;
@@ -469,12 +521,11 @@ export class Engine {
     if (!t) return;
     if (t.k === 'L') {
       this.stats.color[t.col]++;
-      if (t.ch && t.ch !== '*') this.stats.letters[t.ch] = (this.stats.letters[t.ch] || 0) + 1;
       if (t.gold) this.stats.gold++;
       if (t.timer) this.stats.timer++;
     }
     this.grid[r][c] = null;
-    if (this.ice[r][c]) { this.ice[r][c]--; }
+    if (this.ice[r][c]) this.ice[r][c]--;
     step.cleared.push(t.id);
   }
 
@@ -492,21 +543,20 @@ export class Engine {
     }
   }
 
-  // Blast a single cell (specials, hammer, meteors). Returns points.
-  blastCell(r, c, step, queue, opts = {}) {
+  // Blast a single cell (specials, hammer, meteors).
+  blastCell(r, c, step, queue) {
     if (!this.inside(r, c)) return 0;
     const t = this.grid[r][c];
     if (!t) { if (this.ice[r][c]) { this.ice[r][c]--; return 20; } return 0; }
     if (t.k === 'R') return 0;
     if (t.k === 'C' || t.k === 'V') { this.hitBlocker(r, c, step); if (this.ice[r][c] && !this.grid[r][c]) this.ice[r][c]--; return 60; }
     if (t.lock) { t.lock = 0; step.unlocked.push(t.id); if (this.ice[r][c]) this.ice[r][c]--; return 40; }
-    if (t.sp && queue && !opts.noChain) queue.push({ r, c, sp: t.sp, ch: t.ch, col: t.col });
-    const pts = 30 + (VALUES[t.ch] || 0) * 5 * (t.gold ? 3 : 1);
+    if (t.sp && queue) queue.push({ r, c, sp: t.sp, ch: t.ch, col: t.col });
     this.removeTile(r, c, step);
-    return pts;
+    return 30;
   }
 
-  blastCells(sp, r, c, ch, big, ctx) {
+  blastCells(sp, r, c, col, big) {
     const cells = [];
     const add = (rr, cc) => { if (this.inside(rr, cc)) cells.push([rr, cc]); };
     const R = this.rows, C = this.cols;
@@ -514,9 +564,8 @@ export class Engine {
     else if (sp === 'rv') { for (let d = big ? -1 : 0; d <= (big ? 1 : 0); d++) for (let rr = 0; rr < R; rr++) add(rr, c + d); }
     else if (sp === 'bomb') { const k = big ? 2 : 1; for (let dr = -k; dr <= k; dr++) for (let dc = -k; dc <= k; dc++) add(r + dr, c + dc); }
     else if (sp === 'prism') {
-      const set = ctx && ctx.wordLetters ? ctx.wordLetters : new Set([ch]);
       add(r, c);
-      this.eachTile((t, rr, cc) => { if (t.k === 'L' && set.has(t.ch) && !(rr === r && cc === c)) add(rr, cc); });
+      this.eachTile((t, rr, cc) => { if (t.k === 'L' && t.col === col && !(rr === r && cc === c)) add(rr, cc); });
     } else if (sp === 'pw') return this.powerCells(r, c);
     return cells;
   }
@@ -534,7 +583,7 @@ export class Engine {
     switch (w) {
       case 0: for (let d = -3; d <= 3; d++) { add(r + d, c); if (d) add(r, c + d); } for (const [dr, dc] of D8) add(r + dr, c + dc); break;
       case 1: add(r, c); rand(8, t => t.k === 'L'); break;
-      case 2: { add(r, c); const order = this.colOrder(0); const rows = this.gravity === 1 ? [R - 1, R - 2] : [0, 1]; void order; for (const rr of rows) for (let cc = 0; cc < C; cc++) add(rr, cc); break; }
+      case 2: { add(r, c); const rows = this.gravity === 1 ? [R - 1, R - 2] : [0, 1]; for (const rr of rows) for (let cc = 0; cc < C; cc++) add(rr, cc); break; }
       case 3: {
         add(r, c);
         const targets = [];
@@ -559,7 +608,6 @@ export class Engine {
       }
       case 9: for (let dr = -3; dr <= 3; dr++) for (let dc = -3; dc <= 3; dc++) if (dr * dr + dc * dc <= 6.5) add(r + dr, c + dc); break;
     }
-    // de-duplicate
     const seen = new Set();
     return cells.filter(([rr, cc]) => { const k = rr * 64 + cc; if (seen.has(k)) return false; seen.add(k); return true; });
   }
@@ -568,18 +616,17 @@ export class Engine {
     let guard = 0;
     while (queue.length && guard++ < 200) {
       const s = queue.shift();
-      const step = { t: 'blast', sp: s.sp, r: s.r, c: s.c, big: !!ctx.big && s.word, world: this.L.w || 0, cells: [], cleared: [], unlocked: [], hits: [], revealed: [] };
-      if (s.sp === 'pw' && (this.L.w || 0) === 1) { // Blizzard: crack every ice layer once
+      const step = { t: 'blast', sp: s.sp, r: s.r, c: s.c, col: s.col, big: !!ctx.big && s.word, world: this.L.w || 0, cells: [], cleared: [], unlocked: [], hits: [], revealed: [] };
+      if (s.sp === 'pw' && (this.L.w || 0) === 1) {
         for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.ice[r][c]) { this.ice[r][c]--; step.cells.push([r, c]); }
       }
-      if (s.sp === 'pw' && (this.L.w || 0) === 5) { // Lantern: lift all fog
+      if (s.sp === 'pw' && (this.L.w || 0) === 5) {
         this.eachTile(t => { if (t.fog) { t.fog = 0; step.revealed.push(t.id); } });
       }
-      const cells = this.blastCells(s.sp, s.r, s.c, s.ch, step.big, s.word && s.sp === 'prism' ? ctx : null);
+      const cells = this.blastCells(s.sp, s.r, s.c, s.col, step.big);
       let pts = 0;
       for (const [r, c] of cells) { step.cells.push([r, c]); pts += this.blastCell(r, c, step, queue); }
       this.score += pts;
-      step.pts = pts; step.score = this.score;
       step.snap = this.snap();
       steps.push(step);
     }
@@ -599,8 +646,7 @@ export class Engine {
         if (t && t.k === 'R') { got.push(t.id); this.grid[r][c] = null; this.stats.relic++; }
       }
       if (!got.length) break;
-      this.score += got.length * 500;
-      steps.push({ t: 'relic', ids: got, score: this.score, snap: this.snap() });
+      steps.push({ t: 'relic', ids: got, snap: this.snap() });
     }
   }
 
@@ -620,11 +666,7 @@ export class Engine {
       for (const s of segs) {
         const tiles = s.cells.map(r => this.grid[r][c]).filter(Boolean);
         s.cells.forEach(r => { this.grid[r][c] = null; });
-        tiles.forEach((t, i) => {
-          const r = s.cells[i];
-          this.grid[r][c] = t;
-          moved.push(t.id);
-        });
+        tiles.forEach((t, i) => { this.grid[s.cells[i]][c] = t; moved.push(t.id); });
         for (let i = tiles.length; i < s.cells.length; i++) {
           const r = s.cells[i];
           const t = this.spawnTile(s.cap === null);
@@ -639,14 +681,14 @@ export class Engine {
 
   spawnTile(open) {
     const L = this.L;
-    if (open && L.relics && this.relicsSpawned < L.relics.total && this.countKind('R') < (L.relics.max || 1) && this.rng() < 0.18) {
+    if (open && L.relics && this.relicsSpawned < L.relics.total && this.countKind('R') < (L.relics.max || 1) && this.rng() < 0.2) {
       this.relicsSpawned++; return this.mk({ k: 'R' });
     }
     const props = {};
     if (L.timers && L.timers.chance && this.countRemaining().timers < (L.timers.max || 2) && this.rng() < L.timers.chance) props.timer = L.timers.start;
     else if (L.gold && this.rng() < L.gold) props.gold = 1;
     else if (L.fogSpawn && this.rng() < L.fogSpawn) props.fog = 1;
-    return this.newLetter(props);
+    return this.newGem(props);
   }
 
   spreadLava(steps) {
@@ -671,20 +713,19 @@ export class Engine {
 
   ensurePlayable(steps) {
     for (let i = 0; i < 6; i++) {
-      const words = this.findWords({ trie: this.hintTrie, minLen: 3, limit: 6 });
-      if (words.length >= 3) return;
+      if (this.findMatches({ limit: 2 }).length >= 2 || this.findWords({ trie: this.hintTrie, limit: 2 }).length) return;
       this.shuffle(i >= 2);
       steps.push({ t: 'shuffle', snap: this.snap() });
     }
   }
 
-  shuffle(reletter = false) {
+  shuffle(reroll = false) {
     const cells = [], tiles = [];
     this.eachTile((t, r, c) => { if (t.k === 'L' && !t.lock && !t.fog) { cells.push([r, c]); tiles.push(t); } });
     for (let i = tiles.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; }
-    if (reletter) for (const t of tiles) if (!t.sp && t.ch !== '*') t.ch = '';
+    if (reroll) for (const t of tiles) if (!t.sp && t.ch !== '*') { t.col = Math.floor(this.rng() * this.nColors); if (t.ch) t.ch = ''; }
     cells.forEach(([r, c], i) => { this.grid[r][c] = tiles[i]; });
-    if (reletter) for (const t of tiles) if (t.ch === '') t.ch = nextLetter(this.letterCounts(), this.rng, this.L.vowels || 0.4);
+    if (reroll) for (const t of tiles) if (!t.sp && t.ch !== '*' && this.rng() < this.letterRate) t.ch = this.pickLetter();
   }
 
   // ---------- boosters ----------
@@ -695,9 +736,9 @@ export class Engine {
     const steps = [];
     const step = { t: 'blast', sp: 'hammer', r, c, cells: [[r, c]], cleared: [], unlocked: [], hits: [], revealed: [] };
     const queue = [];
-    if (t && t.k === 'R') { this.grid[r][c] = null; this.stats.relic++; step.cleared.push(t.id); this.score += 500; }
-    else this.score += this.blastCell(r, c, step, queue);
-    step.score = this.score; step.snap = this.snap();
+    if (t && t.k === 'R') { this.grid[r][c] = null; this.stats.relic++; step.cleared.push(t.id); }
+    else this.blastCell(r, c, step, queue);
+    step.snap = this.snap();
     steps.push(step);
     this.fireQueue(queue, steps);
     this.settle(steps);
@@ -724,17 +765,17 @@ export class Engine {
     return [{ t: 'special', id: t.id, sp: 'wild', r, c, snap: this.snap() }];
   }
   postBooster(steps) {
-    if (this.objectivesDone()) { this.status = 'won'; return; }
+    if (this.objectivesDone()) { this.win(); return; }
     this.ensurePlayable(steps);
   }
 
-  // Pre-level boosters: place specials on the board.
   startBoosts({ rocket = 0, bomb = 0, meter = false } = {}) {
     const steps = [];
     for (let i = 0; i < rocket + bomb; i++) {
-      const t = this.randomPlainLetter();
+      const t = this.randomPlainGem();
       if (!t) break;
       t.sp = i < rocket ? (this.rng() < 0.5 ? 'rh' : 'rv') : 'bomb';
+      t.ch = '';
       steps.push({ t: 'special', id: t.id, sp: t.sp, snap: this.snap() });
     }
     if (meter) this.meter = Math.floor(this.meterCap * 0.7);
@@ -748,34 +789,32 @@ export class Engine {
     return [{ t: 'tick', snap: this.snap() }];
   }
 
-  // End-of-level bonus: each spare move becomes a rocket, then every special on the board fires.
+  // End-of-level celebration: each spare move becomes a rocket, then every special fires.
   frenzy() {
     const steps = [];
-    const spare = Math.min(this.moves, 15);
+    const spare = Math.min(this.moves, 12);
     for (let i = 0; i < spare; i++) {
-      const t = this.randomPlainLetter();
+      const t = this.randomPlainGem();
       this.moves--;
-      this.score += 100;
       if (!t) continue;
-      t.sp = this.rng() < 0.5 ? 'rh' : 'rv';
-      steps.push({ t: 'special', id: t.id, sp: t.sp, frenzy: true, moves: this.moves, score: this.score, snap: this.snap() });
+      t.sp = this.rng() < 0.5 ? 'rh' : 'rv'; t.ch = '';
+      steps.push({ t: 'special', id: t.id, sp: t.sp, frenzy: true, moves: this.moves, snap: this.snap() });
     }
-    this.score += Math.max(0, this.moves) * 100;
     this.moves = 0;
-    for (let guard = 0; guard < 40; guard++) {
+    for (let guard = 0; guard < 30; guard++) {
       let pick = null;
       this.eachTile((t, r, c) => { if (!pick && t.k === 'L' && t.sp && !t.lock && !t.fog) pick = { r, c, sp: t.sp, ch: t.ch, col: t.col }; });
       if (!pick) break;
-      const step = { t: 'word', word: '', path: [], pts: 0, cleared: [], unlocked: [], hits: [], frenzy: true };
+      const step = { t: 'word', kind: 'frenzy', word: '', path: [], cleared: [], unlocked: [], hits: [], splash: [], frenzy: true };
       const id = this.grid[pick.r][pick.c].id;
       this.removeTile(pick.r, pick.c, step);
       step.path.push({ r: pick.r, c: pick.c, id });
-      step.snap = this.snap(); step.score = this.score;
+      step.snap = this.snap();
       steps.push(step);
       this.fireQueue([pick], steps);
       this.settle(steps);
     }
-    steps.push({ t: 'done', score: this.score, snap: this.snap() });
+    steps.push({ t: 'done', snap: this.snap() });
     return steps;
   }
 }

@@ -48,7 +48,7 @@ export const LB = {
   async open(app, level = null) {
     Sound.click();
     this.ensureName();
-    const tabs = [['score', 'Total Score'], ['stars', 'Stars']];
+    const tabs = [['stars', 'Stars'], ['score', 'Points']];
     if (level) tabs.push(['level', 'Level ' + level]);
     const m = openModal(`<h2>Leaderboard</h2>
       <p style="font-size:13px">Playing as <b id="lbName">${esc(Store.s.player.name)}</b> · <a href="#" id="lbRename" style="color:#8446e6">change name</a></p>
@@ -60,7 +60,7 @@ export const LB = {
       try {
         await this.flush();
         const r = await this.get(k === 'level' ? { type: 'level', level } : { type: 'global', sort: k });
-        const val = row => k === 'level' ? `${fmt(row.score)}<small>${'★'.repeat(row.stars || 0)}</small>` : k === 'stars' ? `${fmt(row.stars)} ★<small>${fmt(row.total)} pts</small>` : `${fmt(row.total)}<small>${fmt(row.stars)} ★ · ${row.levels} lvls</small>`;
+        const val = row => k === 'level' ? `${'★'.repeat(row.stars || 0)}<small>${Math.max(0, Math.round((row.score - 1000) / 250))} moves left</small>` : k === 'stars' ? `${fmt(row.stars)} ★<small>${fmt(row.total)} pts</small>` : `${fmt(row.total)}<small>${fmt(row.stars)} ★ · ${row.levels} lvls</small>`;
         const rowHtml = (row, rank) => `<div class="lb-row ${row.me ? 'me' : ''}"><div class="lb-rank ${rank <= 3 ? 'r' + rank : ''}">${rank}</div><div class="lb-name">${esc(row.name)}${row.me ? ' (you)' : ''}</div><div class="lb-val">${val(row)}</div></div>`;
         if (!r.top.length) { list.innerHTML = '<div class="lb-empty">No scores yet — be the first!</div>'; return; }
         let html = r.top.map((row, i) => rowHtml(row, i + 1)).join('');
@@ -72,7 +72,7 @@ export const LB = {
     };
     m.el.querySelectorAll('.tab').forEach(t => t.onclick = () => { m.el.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t)); load(t.dataset.k); });
     m.el.querySelector('#lbRename').onclick = e => { e.preventDefault(); this.rename(() => { m.el.querySelector('#lbName').textContent = Store.s.player.name; load(m.el.querySelector('.tab.on').dataset.k); }); };
-    load(level ? 'level' : 'score');
+    load(level ? 'level' : 'stars');
   },
   rename(done) {
     const m = openModal(`<h2>Your Name</h2><p>This is how you appear on the global leaderboard.</p>
