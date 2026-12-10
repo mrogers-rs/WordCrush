@@ -305,14 +305,14 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ---------- modals ---------- */
 .modal-back { position: absolute; inset: 0; background: rgba(10,0,25,.6); pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 20px; animation: fadeBack .25s; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 @keyframes fadeBack { from { opacity: 0; } }
-.modal { position: relative; width: min(100%, 400px); max-height: calc(100% - 20px); overflow-y: auto; padding: 26px 22px 22px; border-radius: 30px; background: linear-gradient(180deg, #fff 0%, #f4ecff 100%); color: var(--ink); text-align: center; box-shadow: 0 0 0 4px rgba(255,255,255,.4), 0 24px 60px rgba(0,0,0,.45); animation: modalIn .45s cubic-bezier(.2,1.5,.4,1); scrollbar-width: none; }
+.modal { position: relative; width: min(100%, 400px); max-height: calc(100% - 20px); overflow-y: auto; padding: 14px 22px 22px; border-radius: 30px; background: linear-gradient(180deg, #fff 0%, #f4ecff 100%); color: var(--ink); text-align: center; box-shadow: 0 0 0 4px rgba(255,255,255,.4), 0 24px 60px rgba(0,0,0,.45); animation: modalIn .45s cubic-bezier(.2,1.5,.4,1); scrollbar-width: none; }
 @keyframes modalIn { from { transform: scale(.6) translateY(40px); opacity: 0; } }
 .modal.out { animation: modalOut .2s forwards; }
 @keyframes modalOut { to { transform: scale(.85); opacity: 0; } }
 .modal h2 { margin: 0 0 4px; font-family: var(--display); font-weight: 700; font-size: 30px; color: var(--ink); }
 .modal h3 { margin: 16px 0 8px; font-family: var(--display); font-size: 18px; }
 .modal p { margin: 6px 0; font-weight: 600; font-size: 15px; line-height: 1.45; color: #5b4a70; }
-.modal .ribbon { position: relative; margin: -12px auto 14px; width: calc(100% + 16px); left: -8px; padding: 12px 0 14px; border-radius: 14px; background: linear-gradient(180deg, var(--rb1, #ff7fae), var(--rb2, #e0306e)); color: #fff; font-family: var(--display); font-size: 26px; text-shadow: 0 3px 0 rgba(0,0,0,.2); box-shadow: 0 6px 0 rgba(0,0,0,.15), inset 0 2px 0 rgba(255,255,255,.35); }
+.modal .ribbon { position: relative; margin: 0 auto 14px; width: calc(100% + 16px); left: -8px; padding: 12px 0 14px; border-radius: 14px; background: linear-gradient(180deg, var(--rb1, #ff7fae), var(--rb2, #e0306e)); color: #fff; font-family: var(--display); font-size: 26px; text-shadow: 0 3px 0 rgba(0,0,0,.2); box-shadow: 0 6px 0 rgba(0,0,0,.15), inset 0 2px 0 rgba(255,255,255,.35); }
 .modal .ribbon small { display: block; font-size: 13px; letter-spacing: .15em; text-transform: uppercase; opacity: .85; font-family: var(--ui); }
 .modal-close { position: absolute; z-index: 3; top: 6px; right: 6px; width: 36px; height: 36px; border-radius: 50%; background: #efe6fb; color: #6b5a82; font-size: 20px; line-height: 36px; }
 .modal .row { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }

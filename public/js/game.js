@@ -20,7 +20,7 @@ export function goalText(o) {
 }
 export function starRule(def) {
   const st = def.stars || [0, 2, 5];
-  return `★★★ with ${st[2]}+ moves left · ★★ with ${st[1]}+`;
+  return `★★★ ${st[2]}+ moves left · ★★ ${st[1]}+`;
 }
 
 export class Game {
