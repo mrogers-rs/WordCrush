@@ -72,6 +72,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .logo { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .logo-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 340px; }
 .logo-tiles .lt { width: 52px; height: 56px; font-size: 34px; animation: logoDrop .7s cubic-bezier(.3,1.5,.5,1) backwards; }
+.logo-super { font-family: var(--display); font-weight: 700; font-size: 30px; letter-spacing: .25em; text-transform: uppercase; padding: 4px 18px 4px 24px; margin-bottom: 4px; border-radius: 14px; color: #fff; background: linear-gradient(180deg, #ffe17a, #f39b0b); box-shadow: 0 4px 0 #b86b00, 0 8px 18px rgba(0,0,0,.25), inset 0 2px 0 rgba(255,255,255,.5); text-shadow: 0 2px 0 #b86b00; transform: rotate(-4deg); animation: logoDrop .7s cubic-bezier(.3,1.5,.5,1) backwards; }
 .logo-tiles .break { flex-basis: 100%; height: 0; }
 @keyframes logoDrop { from { transform: translateY(-120px) rotate(-12deg); opacity: 0; } }
 .logo-sub { font-family: var(--display); font-weight: 600; font-size: 18px; letter-spacing: .3em; text-transform: uppercase; opacity: .9; text-shadow: 0 2px 6px rgba(0,0,0,.3); }

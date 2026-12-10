@@ -67,7 +67,7 @@ const app = {
 
   logo() {
     const word = ['WORD', 'CRUSH'];
-    let html = '', i = 0;
+    let html = '<span class="logo-super">Super</span><span class="break"></span>', i = 0;
     word.forEach((w, wi) => { [...w].forEach(ch => { html += `<span class="lt col${i % 5}" style="animation-delay:${i * 70}ms">${ch}</span>`; i++; }); if (!wi) html += '<span class="break"></span>'; });
     $('.logo-tiles').innerHTML = html;
   },

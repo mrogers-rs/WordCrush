@@ -1,8 +1,8 @@
 {
-  "name": "wordcrush",
+  "name": "superwordcrush",
   "private": true,
   "version": "1.0.0",
-  "description": "WordCrush — a word-spelling match puzzle game with 300 levels, specials, boosters and a global leaderboard.",
+  "description": "SuperWordCrush — a word-spelling match puzzle game with 300 levels, specials, boosters and a global leaderboard.",
   "type": "module",
   "scripts": {
     "build:dict": "node tools/build-dict.mjs node_modules",

@@ -1,6 +1,6 @@
 {
-  "name": "WordCrush",
-  "short_name": "WordCrush",
+  "name": "SuperWordCrush",
+  "short_name": "SuperWord",
   "description": "Spell words, set off rockets and bombs, and crush 300 levels across 10 worlds.",
   "start_url": "/",
   "display": "standalone",

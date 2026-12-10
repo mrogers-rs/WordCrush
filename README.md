@@ -1,4 +1,4 @@
-# WordCrush
+# SuperWordCrush
 
 A polished, mobile-first web puzzle game that fuses **match-3 saga mechanics** with **word spelling**.
 Spell words by dragging across (or tapping) touching letters, build Rockets, Bombs and Prisms from long words,
@@ -61,6 +61,8 @@ npx wrangler pages dev public --d1 DB=local-leaderboard   # full stack incl. lea
 ```
 
 ## Deploy (Cloudflare Pages)
+
+Live at **https://superwordcrush.pages.dev** (D1 database `wordcrush-scores`).
 
 1. Workers & Pages → Create → **Pages** tab → Connect to Git → pick this repo.
 2. Production branch `main`; framework preset **None**; build command **empty**; build output directory **`public`**.
