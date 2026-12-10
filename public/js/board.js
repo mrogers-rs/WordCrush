@@ -386,7 +386,8 @@ export class BoardView {
           const last = s.path[s.path.length - 1];
           if (s.kind === 'word') {
             Sound.word(s.word.length);
-            if (last) this.floatText(s.word.toUpperCase(), last.r, last.c, s.word.length >= 5);
+            if (last && !this.skipFloat) this.floatText(s.word.toUpperCase(), last.r, last.c, s.word.length >= 5);
+            this.skipFloat = false;
           } else if (s.kind === 'match') {
             Sound.match(s.path.length);
             if (last && s.path.length >= 5) this.floatText('×' + s.path.length, last.r, last.c, true);

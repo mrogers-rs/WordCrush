@@ -312,9 +312,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .modal h2 { margin: 0 0 4px; font-family: var(--display); font-weight: 700; font-size: 30px; color: var(--ink); }
 .modal h3 { margin: 16px 0 8px; font-family: var(--display); font-size: 18px; }
 .modal p { margin: 6px 0; font-weight: 600; font-size: 15px; line-height: 1.45; color: #5b4a70; }
-.modal .ribbon { position: relative; margin: -50px auto 14px; width: calc(100% + 30px); left: -15px; padding: 12px 0 14px; border-radius: 14px; background: linear-gradient(180deg, var(--rb1, #ff7fae), var(--rb2, #e0306e)); color: #fff; font-family: var(--display); font-size: 26px; text-shadow: 0 3px 0 rgba(0,0,0,.2); box-shadow: 0 6px 0 rgba(0,0,0,.15), inset 0 2px 0 rgba(255,255,255,.35); }
+.modal .ribbon { position: relative; margin: -12px auto 14px; width: calc(100% + 16px); left: -8px; padding: 12px 0 14px; border-radius: 14px; background: linear-gradient(180deg, var(--rb1, #ff7fae), var(--rb2, #e0306e)); color: #fff; font-family: var(--display); font-size: 26px; text-shadow: 0 3px 0 rgba(0,0,0,.2); box-shadow: 0 6px 0 rgba(0,0,0,.15), inset 0 2px 0 rgba(255,255,255,.35); }
 .modal .ribbon small { display: block; font-size: 13px; letter-spacing: .15em; text-transform: uppercase; opacity: .85; font-family: var(--ui); }
-.modal-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; background: #efe6fb; color: #6b5a82; font-size: 20px; line-height: 36px; }
+.modal-close { position: absolute; z-index: 3; top: 6px; right: 6px; width: 36px; height: 36px; border-radius: 50%; background: #efe6fb; color: #6b5a82; font-size: 20px; line-height: 36px; }
 .modal .row { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
 .modal .row .btn { flex: 1; min-width: 120px; }
 .goal-cards { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
@@ -465,3 +465,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .gemi { position: relative; }
 .gemi .gem-letter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--display); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 4px rgba(0,0,0,.4); }
 .tile .stand { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: calc(var(--cell) * .5); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 8px rgba(0,0,0,.5); pointer-events: none; animation: popIn .18s; }
+/* centre-screen celebration for words spelled with gems */
+.celebrate { position: absolute; left: 50%; top: 42%; z-index: 45; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 20px 14px; border-radius: 26px; background: radial-gradient(120% 120% at 50% 0%, rgba(255,255,255,.28), rgba(40,10,80,.55)); box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 0 60px rgba(255,225,122,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transform: translate(-50%, -50%); animation: celebIn .45s cubic-bezier(.2,1.6,.4,1), celebOut .35s ease-in 1.65s forwards; }
+.celebrate .cw { display: flex; gap: 5px; }
+.celebrate .lt { animation: celebLetter .5s cubic-bezier(.2,1.7,.4,1) backwards; }
+.celebrate .lt.wildch { --a: #fff7c2; --b: #ffb30f; --d: #c26a00; background: conic-gradient(from 0deg, #ff5a7a, #ffc24a, #5fe39a, #5cb8ff, #c68bff, #ff5a7a); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.45); box-shadow: inset 0 0 0 3px #fff, 0 0 18px 4px rgba(255,255,255,.7), 0 4px 0 #7a3cc2; }
+.celebrate .cs { font-family: var(--display); font-size: 18px; color: #ffe17a; text-shadow: 0 2px 0 rgba(0,0,0,.35); white-space: nowrap; }
+@keyframes celebIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.4); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes celebOut { to { opacity: 0; transform: translate(-50%, -60%) scale(1.15); } }
+@keyframes celebLetter { from { opacity: 0; transform: translateY(30px) scale(.3) rotate(-15deg); } }

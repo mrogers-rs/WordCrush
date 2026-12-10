@@ -149,6 +149,25 @@ export class Game {
     this.activity();
     this.showWord(path);
   }
+  // Split a resolved word into the letters each tile of the path stands for.
+  standFor(path, word) {
+    const out = [];
+    let pos = 0;
+    for (const [r, c] of path) { const t = this.eng.grid[r][c]; const len = !t.ch || t.ch === '*' ? 1 : spelled(t.ch).length; out.push(word.substr(pos, len)); pos += len; }
+    return out;
+  }
+  // Big centre-screen celebration for a word that used gems as letters.
+  celebrate(tiles) {
+    const gems = tiles.filter(x => x.wild).length;
+    const size = Math.max(30, Math.min(58, Math.floor((Math.min(innerWidth, 560) - 40) / tiles.length) - 6));
+    const d = h(`<div class="celebrate"><div class="cw">${tiles.map((x, i) => `<span class="lt ${x.wild ? 'wildch' : 'letter-chip col' + x.col}" style="width:${size}px;height:${size + 4}px;font-size:${Math.round(size * 0.58)}px;animation-delay:${i * 70}ms">${esc(x.ch.toUpperCase())}</span>`).join('')}</div><div class="cs">${gems} gem${gems > 1 ? 's' : ''} as letters!</div></div>`);
+    $('#game').appendChild(d);
+    const r = d.getBoundingClientRect();
+    FX.confetti(60 + gems * 25);
+    FX.sparkle(r.left + r.width / 2, r.top + r.height / 2, 24, '#ffe17a');
+    Sound.praise();
+    setTimeout(() => d.remove(), 2000);
+  }
   showWord(path) {
     const bar = $('#wordBar'), letters = $('#wordLetters'), meta = $('#wordMeta'), go = $('#wordGo');
     bar.classList.remove('valid', 'theme', 'invalid', 'match', 'word');
@@ -166,11 +185,7 @@ export class Game {
     const maxW = letters.parentElement.clientWidth - 150;
     const each = Math.max(16, Math.min(30, Math.floor(maxW / path.length) - 3));
     // for a valid word, work out which letter each gem (wildcard) stands for
-    const stand = [];
-    if (pv.valid && pv.type === 'word') {
-      let pos = 0;
-      for (const [r, c] of path) { const t = this.eng.grid[r][c]; const len = !t.ch || t.ch === '*' ? 1 : spelled(t.ch).length; stand.push(pv.word.substr(pos, len)); pos += len; }
-    }
+    const stand = pv.valid && pv.type === 'word' ? this.standFor(path, pv.word) : [];
     letters.innerHTML = path.map(([r, c], i) => {
       const t = this.eng.grid[r][c];
       const nw = grew && i === path.length - 1 ? ' new' : '';
@@ -213,10 +228,13 @@ export class Game {
     this.board.busy = true;
     this.hideTip();
     clearTimeout(this.idleTimer);
+    const celeb = pv.type === 'word' && path.some(([r, c]) => this.eng.isWildLetter(this.eng.grid[r][c]))
+      ? this.standFor(path, pv.word).map((ch, i) => { const t = this.eng.grid[path[i][0]][path[i][1]]; return { ch, wild: this.eng.isWildLetter(t), col: t.col }; }) : null;
     const res = this.eng.play(path);
     $('#wordGo').classList.add('hidden');
     $('#hudMoves').textContent = Math.max(0, this.eng.moves);
-    this.praise(res, pv);
+    this.board.skipFloat = !!celeb;
+    if (celeb) this.celebrate(celeb); else this.praise(res, pv);
     if (res.type === 'word') Store.s.stats.words++;
     await this.board.play(res.steps);
     this.updateHUD();
@@ -483,7 +501,7 @@ export class Game {
     if (n === 2 && !s.t2) {
       s.t2 = 1; Store.save();
       const w = this.eng.findWords({ trie: this.app.hintTrie, minLen: 3, maxLen: 4, limit: 200 })[0];
-      this.tip('<b>Letter blocks</b> are cleared by spelling words. A <b>gem can stand in for any letter</b> — as long as the word has more real letters than gems!');
+      this.tip('<b>Letter blocks</b> are cleared by spelling words. <b>Gems can stand in for any letters</b> — a word just needs at least one real letter!');
       if (w) this.showHand(w.path);
       return;
     }

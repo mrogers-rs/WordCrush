@@ -188,13 +188,13 @@ export class Engine {
   // Gems (and Wild Stars) stand in for any letter in a word.
   isWildLetter(t) { return !t.ch || t.ch === '*'; }
   // Resolve a path into a dictionary word; gems are wildcards, but a word needs at least
-  // more real letters than wildcards. Common words are preferred. null if not a word.
+  // one real letter. Common words are preferred. null if not a word.
   resolveWord(path) {
     if (path.length < 3) return null;
     const parts = [];
     let wild = 0;
     for (const [r, c] of path) { const t = this.grid[r][c]; if (t.k !== 'L') return null; if (this.isWildLetter(t)) { wild++; parts.push('*'); } else parts.push(spelled(t.ch)); }
-    if (wild * 2 >= path.length) return null;
+    if (wild >= path.length) return null; // at least one real letter
     if (!wild) { const w = parts.join(''); return this.trie.has(w) ? w : null; }
     for (const T of [this.hintTrie, this.trie]) {
       let best = null;
@@ -266,8 +266,6 @@ export class Engine {
       if (stop || budget-- <= 0) { stop = true; return; }
       const t = this.grid[r][c];
       const isW = this.isWildLetter(t);
-      // wildcards may never outnumber real letters by more than the remaining room allows
-      if (isW && (wild + 1) * 2 > maxLen) return;
       const nodes = [];
       if (!isW) { const s = spelled(t.ch); const n = T.walk(node, s); if (n !== -1) nodes.push([n, acc + s]); }
       else for (let k = T.fc[node]; k !== -1; k = T.ns[k]) nodes.push([k, acc + String.fromCharCode(97 + T.ch[k])]);
@@ -275,11 +273,11 @@ export class Engine {
       used[r * C + c] = 1; path.push([r, c]); if (isW) wild++;
       const letters = path.length - wild;
       for (const [n, w] of nodes) {
-        if (T.term[n] && w.length >= minLen && path.length >= 3 && wild < letters && !found.has(w)) {
+        if (T.term[n] && w.length >= minLen && path.length >= 3 && letters >= 1 && !found.has(w)) {
           found.set(w, path.slice());
           if (found.size >= limit) { stop = true; break; }
         }
-        if (w.length < maxLen && path.length < maxLen && T.fc[n] !== -1 && wild <= letters) {
+        if (w.length < maxLen && path.length < maxLen && T.fc[n] !== -1 && (letters >= 1 || wild < 2)) {
           for (const [dr, dc] of D8) {
             const nr = r + dr, nc = c + dc;
             if (nr < 0 || nc < 0 || nr >= R || nc >= C || used[nr * C + nc] || !ok(nr, nc)) continue;
@@ -371,7 +369,8 @@ export class Engine {
       const t = this.grid[m.path[0][0]][m.path[0][1]];
       return v + 40 * this.blastCells(t.sp, m.path[0][0], m.path[0][1], t.col, false).filter(([r, c]) => this.grid[r][c]).length;
     }
-    v += n * 60 + (m.type === 'word' ? 50 : 0);
+    v += n * 60;
+    if (m.type === 'word') { const wild = m.path.filter(([r, c]) => this.isWildLetter(this.grid[r][c])).length; v += 50 + (n - wild) * 45 - wild * 25; }
     const sp = this.specialFor(m.path, m.type);
     if (sp) v += sp === 'prism' ? 260 : sp === 'bomb' ? 200 : 140;
     return v;
