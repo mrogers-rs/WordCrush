@@ -1,0 +1,513 @@
+// Game screen controller: HUD, word bar, boosters, tutorials, win/lose flow.
+import { Engine, SPECIAL_INFO } from './engine.js';
+import { BoardView } from './board.js';
+import { WORLDS, COLOR_NAMES } from './worlds.js';
+import { Store, BOOSTERS, EXTRA_MOVES_PRICE } from './store.js';
+import { ICONS, POWER_ICONS, icon, hydrateIcons } from './icons.js';
+import { Sound } from './audio.js';
+import { FX } from './fx.js';
+import { $, h, openModal, toast, fmt, letterTiles, esc } from './ui.js';
+import { display } from './letters.js';
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const IN_GAME = ['hammer', 'shuffle', 'swap', 'wild'];
+
+export function goalIcon(o) {
+  switch (o.t) {
+    case 'color': return `<span class="lt col${o.c}"></span>`;
+    case 'letter': return `<span class="lt col${'aeiou'.includes(o.ch) ? 3 : 0}">${display(o.ch)}</span>`;
+    default: return `<span class="ico">${icon(o.t === 'score' ? 'star' : o.t)}</span>`;
+  }
+}
+export function goalText(o) {
+  switch (o.t) {
+    case 'score': return `Score ${fmt(o.n)} points`;
+    case 'color': return `Collect ${o.n} ${COLOR_NAMES[o.c]} tiles`;
+    case 'letter': return `Collect ${o.n} ${display(o.ch)} tiles`;
+    case 'ice': return 'Break all the ice';
+    case 'crate': return 'Smash every crate';
+    case 'lava': return 'Clear all the lava';
+    case 'relic': return `Drop ${o.n} Pearl${o.n > 1 ? 's' : ''} to the bottom`;
+    case 'gold': return `Collect ${o.n} golden tiles`;
+    case 'timer': return `Defuse ${o.n} Time Bombs`;
+    case 'long': return `Spell ${o.n} words of ${o.len}+ letters`;
+    case 'mono': return `Spell ${o.n} single-colour words`;
+    case 'theme': return `Spell ${o.n} theme words`;
+  }
+  return '';
+}
+
+export class Game {
+  constructor(app) {
+    this.app = app;
+    this.board = new BoardView(this);
+    this.previewValid = false;
+    $('#btnPause').onclick = () => { Sound.click(); this.pause(); };
+    $('#wordGo').onclick = () => { if (this.board.path.length) this.submit(this.board.path); };
+    $('#wordBar').onclick = e => { if (e.target.closest('#wordGo')) return; if (this.board.path.length >= 3 && !this.board.busy) this.submit(this.board.path); };
+    this.boostersEl = $('#boosters');
+    this.idleTimer = null;
+    addEventListener('keydown', e => {
+      if (this.app.screen !== 'game' || !this.eng || document.querySelector('.modal-back')) return;
+      const p = this.board.path;
+      if (e.key === 'Enter' && p.length) this.submit(p);
+      else if (e.key === 'Escape') this.board.clearPath();
+      else if (e.key === 'Backspace' && p.length) this.board.setPath(p.slice(0, -1), true);
+    });
+  }
+
+  // ---------- lifecycle ----------
+  async start(n, pre = {}) {
+    const def = this.app.levels[n - 1];
+    this.n = n; this.def = def; this.world = WORLDS[def.w];
+    this.pre = pre;
+    this.extraBought = 0;
+    this.eng = new Engine(def, { trie: this.app.trie, hintTrie: this.app.hintTrie, themeWords: this.app.themes[def.w] });
+    this.app.applyTheme(def.w);
+    this.app.show('game');
+    await wait(30);
+    this.board.busy = true;
+    this.board.targetMode = null;
+    this.board.setup(this.eng, this.world);
+    $('#hudLevel').textContent = 'Level ' + n;
+    $('#powerName').textContent = this.world.power.name;
+    $('#powerIcon').innerHTML = POWER_ICONS[def.w];
+    this.renderGoals(true);
+    this.renderBoosters();
+    this.updateHUD();
+    this.showWord([]);
+    this.lastScore = 0;
+    await wait(700);
+    const steps = this.eng.startBoosts(pre);
+    if (steps.length) await this.board.play(steps);
+    this.updateHUD();
+    this.board.busy = false;
+    this.activity();
+    this.tutorials();
+  }
+
+  activity() {
+    clearTimeout(this.idleTimer);
+    this.board.hintClear();
+    if (!this.eng || this.eng.status !== 'play') return;
+    this.idleTimer = setTimeout(() => {
+      if (this.board.busy || this.board.path.length || this.app.screen !== 'game' || document.querySelector('.modal-back')) return this.activity();
+      const hnt = this.eng.hint();
+      if (hnt) this.board.hintShow(hnt.path);
+    }, this.n <= 3 ? 6000 : 11000);
+  }
+
+  // ---------- HUD ----------
+  renderGoals(full) {
+    const prog = this.eng.objectiveProgress();
+    const el = $('#hudGoals');
+    if (full) {
+      el.innerHTML = prog.map((o, i) => `<div class="goal" data-i="${i}" data-t="${o.t}"><div class="gi">${goalIcon(o)}</div><b></b>${o.t === 'long' ? `<span class="gl">${o.len}+ letters</span>` : ''}</div>`).join('');
+    }
+    prog.forEach((o, i) => {
+      const g = el.querySelector(`[data-i="${i}"]`);
+      const left = o.t === 'score' ? fmt(o.n) : String(Math.max(0, o.need - o.have));
+      const b = g.querySelector('b');
+      if (b.textContent !== left && !full) { g.classList.remove('bump'); void g.offsetWidth; g.classList.add('bump'); }
+      b.textContent = o.done && o.t !== 'score' ? '' : left;
+      g.classList.toggle('done', o.done);
+    });
+  }
+  goalPoint(t) {
+    const g = document.querySelector(`#hudGoals [data-t="${t}"]`);
+    if (!g) return null;
+    const r = g.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 3 };
+  }
+  updateHUD(score = this.eng.score) {
+    const e = this.eng;
+    $('#hudMoves').textContent = Math.max(0, e.moves);
+    $('#hudMoves').parentElement.classList.toggle('low', e.moves <= 5 && e.status === 'play');
+    this.animateScore(score);
+    const st = this.def.stars;
+    const top = st[2] || 1;
+    $('#hudStarFill').style.width = Math.min(100, (score / top) * 100) + '%';
+    const s1 = st[0] || st[1] * 0.5;
+    const marks = [s1 / top, st[1] / top, 1];
+    document.querySelectorAll('.star-bar .s').forEach((m, i) => {
+      if (!m.innerHTML) m.innerHTML = ICONS.star();
+      m.style.left = Math.min(96, marks[i] * 100) + '%';
+      const on = score >= [s1, st[1], st[2]][i] && (i > 0 || e.objectivesDone() || st[0]);
+      if (on && !m.classList.contains('on')) { m.classList.add('on'); if (score > 0) Sound.star(i); }
+      if (!on) m.classList.remove('on');
+    });
+    const pct = Math.min(100, (e.meter / e.meterCap) * 100);
+    $('#powerFill').style.width = pct + '%';
+    $('#powerPct').textContent = Math.floor(pct) + '%';
+    const st2 = $('#streak');
+    if (e.streak >= 2) { st2.classList.remove('hidden'); st2.textContent = 'Streak ×' + (1 + Math.min(e.streak - 1, 5) * 0.1).toFixed(1); }
+    else st2.classList.add('hidden');
+    this.renderGoals(false);
+  }
+  animateScore(to) {
+    const el = $('#hudScore');
+    const from = this.shownScore || 0;
+    this.shownScore = to;
+    if (to === from) { el.textContent = fmt(to); return; }
+    const t0 = performance.now(), dur = 450;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      el.textContent = fmt(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1 && this.shownScore === to) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  renderBoosters() {
+    const s = Store.s;
+    this.boostersEl.innerHTML = IN_GAME.map(b => {
+      const info = BOOSTERS[b];
+      const locked = this.n < info.unlock && s.unlocked <= info.unlock;
+      const cnt = s.boosters[b] || 0;
+      return `<button class="booster${locked ? ' locked' : ''}" data-b="${b}" title="${info.name}"><span class="ico">${icon(b === 'wild' ? 'wild' : b)}</span>${locked ? '' : `<span class="cnt${cnt ? '' : ' buy'}">${cnt || '+'}</span>`}</button>`;
+    }).join('');
+    this.boostersEl.querySelectorAll('.booster').forEach(btn => btn.onclick = () => this.boosterTap(btn.dataset.b));
+  }
+
+  // ---------- word bar ----------
+  onPath(path) {
+    this.activity();
+    this.showWord(path);
+  }
+  showWord(path) {
+    const bar = $('#wordBar'), letters = $('#wordLetters'), meta = $('#wordMeta'), go = $('#wordGo');
+    bar.classList.remove('valid', 'theme', 'invalid');
+    this.previewValid = false;
+    if (!path.length) {
+      this.lastLen = 0;
+      letters.innerHTML = '<span class="word-hint">' + (this.eng && this.eng.status === 'play' ? 'Drag or tap letters to spell a word' : '') + '</span>';
+      meta.innerHTML = ''; go.classList.add('hidden');
+      return;
+    }
+    const pv = this.eng.preview(path);
+    const grew = path.length > (this.lastLen || 0);
+    this.lastLen = path.length;
+    letters.innerHTML = path.map(([r, c], i) => { const t = this.eng.grid[r][c]; return `<span class="lt ${t.ch === '*' ? 'wild' : 'col' + t.col}${grew && i === path.length - 1 ? ' new' : ''}">${display(t.ch)}</span>`; }).join('');
+    const maxW = letters.parentElement.clientWidth - 150;
+    const each = Math.max(18, Math.min(30, Math.floor(maxW / path.length) - 3));
+    letters.querySelectorAll('.lt').forEach(x => { x.style.width = each + 'px'; x.style.height = each + 2 + 'px'; x.style.fontSize = Math.round(each * 0.6) + 'px'; });
+    if (pv.valid) {
+      this.previewValid = true;
+      bar.classList.add(pv.theme ? 'theme' : 'valid');
+      let m = `+${fmt(pv.pts)}`;
+      if (pv.make) m += ` <span class="ico">${icon(pv.make === 'rh' || pv.make === 'rv' ? 'rocket' : pv.make)}</span>`;
+      if (pv.mono) m += ' <span class="tag">COLOR ×2</span>';
+      if (pv.theme) m += ' <span class="tag">THEME</span>';
+      meta.innerHTML = m;
+    } else meta.innerHTML = '';
+    go.classList.toggle('hidden', !(path.length >= 3 && !this.board.pressing));
+    this.board.drawPath();
+  }
+
+  // ---------- moves ----------
+  async submit(path) {
+    if (this.board.busy || this.eng.status !== 'play') return;
+    const pv = this.eng.preview(path);
+    if (!pv.valid) {
+      if (path.length >= 2) { Sound.invalid(); const bar = $('#wordBar'); bar.classList.remove('invalid'); void bar.offsetWidth; bar.classList.add('invalid'); }
+      this.board.clearPath();
+      setTimeout(() => $('#wordBar').classList.remove('invalid'), 400);
+      return;
+    }
+    this.board.busy = true;
+    this.hideTip();
+    clearTimeout(this.idleTimer);
+    const res = this.eng.play(path);
+    $('#wordGo').classList.add('hidden');
+    $('#hudMoves').textContent = Math.max(0, this.eng.moves);
+    this.praise(res, pv);
+    Store.s.stats.words++;
+    await this.board.play(res.steps);
+    this.updateHUD();
+    this.showWord([]);
+    await this.afterAction(res.steps);
+  }
+
+  async afterAction(steps = []) {
+    const made = steps.find(s => s.t === 'special' && !s.frenzy && s.sp !== 'wild');
+    if (made) this.coachSpecial(made.sp);
+    if (steps.some(s => s.t === 'power')) { this.banner(this.world.power.name + '!', 'World Power ready — use it in a word'); this.coachOnce('power', () => this.coach('World Power', `Your power meter filled up and a <b>${this.world.power.name}</b> tile appeared! ${this.world.power.desc} Use it in a word to unleash it.`, `<div class="demo"><div class="tile sp-pw" style="--accent:${this.world.accent}"><div class="face"><span class="badge">${POWER_ICONS[this.def.w]}</span><span class="ch">A</span></div></div></div>`)); }
+    if (this.eng.status === 'won') { await this.winSequence(); return; }
+    if (this.eng.status === 'lost') { await wait(400); this.showLose(); return; }
+    this.board.busy = false;
+    this.activity();
+  }
+
+  onStep(s) {
+    if (s.score != null) this.updateHUD(s.score);
+    if (s.moves != null) $('#hudMoves').textContent = s.moves;
+  }
+
+  praise(res, pv) {
+    const n = res.word.length;
+    let txt = null, sub = '';
+    if (pv.theme) { txt = 'Theme Word!'; sub = this.world.name; }
+    else if (n >= 8) txt = 'Legendary!';
+    else if (n === 7) txt = 'Spectacular!';
+    else if (n === 6) txt = 'Brilliant!';
+    else if (n === 5) txt = 'Sweet!';
+    else if (pv.mono) txt = 'Color Combo!';
+    if (pv.mono && txt && txt !== 'Color Combo!') sub = 'Color Combo ×2';
+    if (txt) setTimeout(() => { this.banner(txt, sub || res.word.toUpperCase()); Sound.praise(); }, 250);
+  }
+  banner(text, sub = '') {
+    const layer = $('#bannerLayer');
+    const d = h(`<div class="praise" style="--pc:${this.world.accent}">${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`);
+    layer.innerHTML = '';
+    layer.appendChild(d);
+    setTimeout(() => d.remove(), 1300);
+  }
+
+  // ---------- boosters ----------
+  boosterTap(b) {
+    if (this.board.busy || this.eng.status !== 'play') return;
+    Sound.click();
+    const info = BOOSTERS[b];
+    if (this.n < info.unlock && Store.s.unlocked <= info.unlock) { toast(`${info.name} unlocks at level ${info.unlock}`, 'lock'); return; }
+    if (this.board.targetMode === b) { this.disarm(); return; }
+    if (!Store.s.boosters[b]) { this.buyBooster(b); return; }
+    this.board.clearPath();
+    if (b === 'shuffle') { this.useBooster(b, () => this.eng.boosterShuffle()); return; }
+    this.board.targetMode = b;
+    this.swapFirst = null;
+    this.boostersEl.querySelectorAll('.booster').forEach(x => x.classList.toggle('armed', x.dataset.b === b));
+    const txt = { hammer: 'Tap any tile or blocker to smash it', swap: 'Tap two letters to swap them', wild: 'Tap a letter to turn it into a Wild Star' }[b];
+    this.showHelp(txt);
+  }
+  showHelp(txt) {
+    this.hideHelp();
+    this.helpEl = h(`<div class="booster-help">${txt}</div>`);
+    $('#game').appendChild(this.helpEl);
+  }
+  hideHelp() { if (this.helpEl) { this.helpEl.remove(); this.helpEl = null; } }
+  disarm() {
+    this.board.targetMode = null; this.swapFirst = null;
+    this.boostersEl.querySelectorAll('.booster').forEach(x => x.classList.remove('armed'));
+    this.hideHelp();
+    this.board.hintClear();
+  }
+  onTarget([r, c]) {
+    const b = this.board.targetMode;
+    if (b === 'hammer') {
+      if (!this.eng.grid[r][c] && !this.eng.ice[r][c]) return;
+      this.useBooster(b, () => this.eng.boosterHammer(r, c));
+    } else if (b === 'wild') {
+      if (!this.eng.selectable(r, c)) return;
+      this.useBooster(b, () => this.eng.boosterWild(r, c));
+    } else if (b === 'swap') {
+      if (!this.eng.selectable(r, c)) return;
+      if (!this.swapFirst) { this.swapFirst = [r, c]; this.board.hintShow([[r, c]]); Sound.select(0); return; }
+      const a = this.swapFirst;
+      if (a[0] === r && a[1] === c) { this.swapFirst = null; this.board.hintClear(); return; }
+      this.useBooster(b, () => this.eng.boosterSwap(a, [r, c]));
+    }
+  }
+  async useBooster(b, fn) {
+    const steps = fn();
+    this.disarm();
+    if (!steps) return;
+    Store.use(b);
+    this.renderBoosters();
+    this.board.busy = true;
+    await this.board.play(steps);
+    this.updateHUD();
+    await this.afterAction(steps);
+  }
+  buyBooster(b, after) {
+    const info = BOOSTERS[b];
+    const m = openModal(`<h2>${info.name}</h2><div class="coach-art"><span class="ico" style="width:80px;height:80px">${icon(b)}</span></div><p>${info.desc}</p>
+      <div class="row"><button class="btn btn-gold" data-buy><span class="ico ico-coin"></span>${info.price} · Buy 3</button></div><p style="font-size:13px">You have ${fmt(Store.s.coins)} coins</p>`);
+    m.el.querySelector('[data-buy]').onclick = () => {
+      if (!Store.spend(info.price)) { toast('Not enough coins', 'coin'); return; }
+      Store.grant({ [b]: 3 }); Sound.coin(); m.close(); this.renderBoosters(); this.app.refreshTop();
+      if (after) after();
+    };
+  }
+
+  // ---------- end of level ----------
+  async winSequence() {
+    clearTimeout(this.idleTimer);
+    await wait(300);
+    Sound.win();
+    this.banner('Level Complete!', this.eng.moves > 0 ? 'Word Frenzy!' : '');
+    await wait(1100);
+    if (this.eng.moves > 0 || this.hasSpecials()) {
+      const steps = this.eng.frenzy();
+      await this.board.play(steps, true);
+      this.updateHUD();
+    }
+    await wait(400);
+    this.showWin();
+  }
+  hasSpecials() { let f = false; this.eng.eachTile(t => { if (t.sp) f = true; }); return f; }
+
+  showWin() {
+    const e = this.eng, n = this.n;
+    const stars = e.starsFor(e.score);
+    const prevStars = Store.s.stars[n] || 0;
+    const firstClear = !Store.s.best[n];
+    const newBest = Store.recordResult(n, e.score, stars, true);
+    if (e.stats.best.length > (Store.s.stats.bestWord || '').length) Store.s.stats.bestWord = e.stats.best;
+    const coins = 10 + stars * 10 + (firstClear ? 20 : 0) + (stars === 3 && prevStars < 3 ? 30 : 0);
+    Store.addCoins(coins);
+    const rewards = [{ coins }];
+    if (firstClear && n % 5 === 0) { const b = ['hammer', 'shuffle', 'swap', 'rocket', 'bomb', 'wild'][(n / 5) % 6]; Store.grant({ [b]: 1 }); rewards.push({ [b]: 1 }); }
+    if (firstClear && n % 30 === 0) { Store.grant({ coins: 500, wild: 2, bomb: 2 }); rewards.push({ coins: 500 }, { wild: 2 }, { bomb: 2 }); }
+    this.app.lb.queue(n, Store.s.best[n], Store.s.stars[n]);
+    const best = e.stats.best;
+    const m = openModal(`
+      <div class="ribbon" style="--rb1:${this.world.bg[1]};--rb2:${this.world.accent}"><small>Level ${n}</small>${['', 'Well Done!', 'Great Job!', 'Superb!'][stars]}</div>
+      <div class="big-stars">${[0, 1, 2].map(i => `<div class="bs"><div class="off">${ICONS.star()}</div><div class="on">${ICONS.star()}</div></div>`).join('')}</div>
+      <div class="result-sub">Score${newBest && !firstClear ? ' · New Best!' : ''}</div>
+      <div class="result-score" id="resScore">0</div>
+      ${best ? `<div style="margin-top:12px"><div class="result-sub">Best word</div><div class="best-word">${letterTiles(best)}</div></div>` : ''}
+      <div class="rewards">${rewards.map(r => Object.entries(r).map(([k, v]) => `<div class="reward"><span class="ico">${icon(k === 'coins' ? 'coin' : k)}</span>+${v}</div>`).join('')).join('')}</div>
+      <p id="rankLine" style="font-size:13px;min-height:20px"></p>
+      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-replay>Replay</button><button class="btn btn-primary" data-next>Next Level</button></div>`, { closable: false, cls: 'win' });
+    FX.confetti(160);
+    const sc = m.el.querySelector('#resScore');
+    const t0 = performance.now();
+    const tick = now => { const k = Math.min(1, (now - t0) / 1200); sc.textContent = fmt(e.score * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    m.el.querySelectorAll('.bs').forEach((b, i) => { if (i < stars) setTimeout(() => { b.classList.add('lit'); Sound.star(i); const r = b.getBoundingClientRect(); FX.sparkle(r.left + r.width / 2, r.top + r.height / 2, 14, '#ffe17a'); }, 500 + i * 450); });
+    setTimeout(() => Sound.coin(), 1900);
+    m.el.querySelector('[data-next]').onclick = () => { Sound.click(); m.close(); this.app.afterWin(n); };
+    m.el.querySelector('[data-replay]').onclick = () => { Sound.click(); m.close(); this.app.openLevel(n); };
+    this.app.lb.flush().then(() => this.app.lb.levelRank(n)).then(r => {
+      const line = m.el.querySelector('#rankLine');
+      if (r && r.rank && line) line.innerHTML = `🌍 You're <b>#${fmt(r.rank)}</b> of ${fmt(r.total)} players on this level`;
+    }).catch(() => {});
+  }
+
+  showLose() {
+    const e = this.eng;
+    Sound.lose();
+    const timer = e.loseReason === 'timer';
+    const price = EXTRA_MOVES_PRICE * (1 + this.extraBought);
+    const prog = e.objectiveProgress();
+    const m = openModal(`
+      <div class="ribbon" style="--rb1:#9a8ab8;--rb2:#5d4a80"><small>Level ${this.n}</small>${timer ? 'Kaboom!' : 'Out of Moves!'}</div>
+      <p>${timer ? 'A Time Bomb went off! Defuse them by spelling words through them.' : 'So close! Here is how far you got:'}</p>
+      <div class="goal-cards">${prog.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${o.t === 'score' ? fmt(e.score) : o.have + '/' + o.need}</b><small>${goalText(o)}</small></div>`).join('')}</div>
+      <div class="row" style="flex-direction:column"><button class="btn btn-gold" data-more><span class="ico ico-coin"></span>${fmt(price)} · ${timer ? 'Reset bombs +5 moves' : '+5 Moves'}</button>
+      <div style="display:flex;gap:10px"><button class="btn btn-ghost btn-sm" style="flex:1;color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-map>Map</button><button class="btn btn-primary btn-sm" style="flex:1" data-retry>Retry</button></div></div>
+      <p style="font-size:13px">You have ${fmt(Store.s.coins)} coins</p>`, { closable: false });
+    Store.recordResult(this.n, e.score, 0, false);
+    m.el.querySelector('[data-more]').onclick = async () => {
+      if (!Store.spend(price)) { toast('Not enough coins', 'coin'); return; }
+      Sound.coin(); this.extraBought++; m.close(); this.app.refreshTop();
+      const steps = e.addMoves(5);
+      await this.board.play(steps);
+      this.updateHUD();
+      this.board.busy = false;
+      this.activity();
+    };
+    m.el.querySelector('[data-retry]').onclick = () => { Sound.click(); m.close(); this.app.openLevel(this.n); };
+    m.el.querySelector('[data-map]').onclick = () => { Sound.click(); m.close(); this.app.showMap(); };
+  }
+
+  pause() {
+    if (!this.eng) return;
+    const s = Store.s.settings;
+    const m = openModal(`<h2>Paused</h2><p>Level ${this.n} · ${esc(this.world.name)}</p>
+      <div class="goal-cards">${this.eng.objectiveProgress().map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><small>${goalText(o)}</small></div>`).join('')}</div>
+      <div class="toggle-row"><span>Sound effects</span><button class="switch ${s.sfx ? 'on' : ''}" data-k="sfx"></button></div>
+      <div class="toggle-row"><span>Music</span><button class="switch ${s.music ? 'on' : ''}" data-k="music"></button></div>
+      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-quit>Quit</button><button class="btn btn-blue btn-sm" data-restart>Restart</button><button class="btn btn-primary btn-sm" data-close>Resume</button></div>`);
+    m.el.querySelectorAll('.switch').forEach(sw => sw.onclick = () => { const k = sw.dataset.k; s[k] = !s[k]; sw.classList.toggle('on', s[k]); Store.save(); this.app.applySettings(); });
+    m.el.querySelector('[data-quit]').onclick = () => { m.close(); clearTimeout(this.idleTimer); this.app.showMap(); };
+    m.el.querySelector('[data-restart]').onclick = () => { m.close(); this.app.openLevel(this.n); };
+  }
+
+  // ---------- tutorials ----------
+  coachOnce(key, fn) { if (Store.s.seen[key]) return; Store.s.seen[key] = 1; Store.save(); fn(); }
+  coach(title, text, art = '') {
+    (this.coachQ = this.coachQ || []).push([title, text, art]);
+    if (!this.coachOpen) this.nextCoach();
+  }
+  nextCoach() {
+    const item = this.coachQ.shift();
+    if (!item) { this.coachOpen = false; return; }
+    this.coachOpen = true;
+    const [title, text, art] = item;
+    openModal(`<h2>${title}</h2>${art ? `<div class="coach-art">${art}</div>` : ''}<p>${text}</p><div class="row"><button class="btn btn-primary" data-close>Got it!</button></div>`, { closable: false, onClose: () => setTimeout(() => this.nextCoach(), 250) });
+  }
+  coachSpecial(sp) {
+    const key = 'sp_' + (sp === 'rv' ? 'rh' : sp);
+    const demo = `<div class="demo"><div class="tile col3 sp-${sp}"><div class="face"><div class="fx"></div><span class="ch">A</span>${sp === 'rh' || sp === 'rv' ? `<span class="badge">${ICONS.rocket()}</span>` : sp === 'bomb' ? `<span class="badge">${ICONS.bomb()}</span>` : ''}</div></div></div>`;
+    const text = {
+      rh: 'You spelled a <b>5-letter word</b> and built a <b>Rocket</b>! Use it in a word and it clears a whole row or column.',
+      rv: '',
+      bomb: 'A <b>6-letter word</b> builds a <b>Bomb</b>! Use it in a word to blast everything around it.',
+      prism: 'Incredible — <b>7+ letters</b> builds a <b>Prism</b>! Use it in a word and every tile sharing a letter with that word is cleared.',
+    }[sp === 'rv' ? 'rh' : sp];
+    if (text) this.coachOnce(key, () => setTimeout(() => this.coach(SPECIAL_INFO[sp].name + '!', text + ' <br><small>Tip: put two specials in one word for a super-sized combo.</small>', demo), 300));
+  }
+  tip(text, pos = 'bottom') {
+    this.hideTip();
+    this.tipEl = h(`<div class="tut-tip" style="${pos === 'bottom' ? 'bottom:calc(var(--safe-bot) + 160px)' : 'top:calc(var(--safe-top) + 140px)'}">${text}</div>`);
+    $('#game').appendChild(this.tipEl);
+  }
+  hideTip() { if (this.tipEl) { this.tipEl.remove(); this.tipEl = null; } if (this.handEl) { this.handEl.remove(); this.handEl = null; clearInterval(this.handLoop); } }
+  showHand(path) {
+    this.handEl = h(`<div class="hand">${ICONS.hand()}</div>`);
+    document.getElementById('app').appendChild(this.handEl);
+    const run = async () => {
+      if (!this.handEl) return;
+      const p0 = this.board.pt(...path[0]);
+      this.handEl.style.transition = 'none';
+      this.handEl.style.transform = `translate(${p0.x - 14}px, ${p0.y - 6}px)`;
+      this.handEl.style.opacity = 1;
+      for (let i = 1; i < path.length; i++) {
+        await wait(i === 1 ? 500 : 420);
+        if (!this.handEl) return;
+        const p = this.board.pt(...path[i]);
+        this.handEl.style.transition = '';
+        this.handEl.style.transform = `translate(${p.x - 14}px, ${p.y - 6}px)`;
+      }
+      await wait(500);
+      if (this.handEl) this.handEl.style.opacity = 0;
+    };
+    run();
+    this.handLoop = setInterval(run, 600 + path.length * 420 + 800);
+  }
+  tutorials() {
+    const n = this.n, s = Store.s.seen;
+    if (n === 1 && !s.t1) {
+      s.t1 = 1; Store.save();
+      const hnt = this.eng.findWords({ trie: this.app.hintTrie, minLen: 3, maxLen: 4, limit: 200 }).filter(w => w.word.length === 3 || w.word.length === 4)[0];
+      this.tip('<b>Drag</b> across touching letters to spell a word (3+ letters). Diagonals count too!');
+      if (hnt) this.showHand(hnt.path);
+      return;
+    }
+    if (n === 2 && !s.t2) { s.t2 = 1; Store.save(); this.tip('You can also <b>tap</b> letters one by one — tap the last letter again (or ✓) to submit.'); setTimeout(() => this.hideTip(), 7000); return; }
+    if (n === 3 && !s.t3) { s.t3 = 1; Store.save(); this.tip('Longer words = more points! <b>5 letters</b> builds a Rocket, <b>6</b> a Bomb, <b>7+</b> a Prism.'); setTimeout(() => this.hideTip(), 8000); return; }
+    const obj = this.def.obj.map(o => o.t);
+    const lay = (this.def.layout || []).join('');
+    const intro = [
+      ['ice', lay.match(/[iIkg]/), 'Ice', 'Spell words using tiles that sit on ice to crack it. Thick ice needs two hits!', 'ice'],
+      ['crate', lay.match(/[123]/), 'Crates', 'Crates can\'t be spelled. Clear a tile right next to a crate to damage it — or blast it with a special.', 'crate'],
+      ['lava', lay.includes('v'), 'Lava', 'Lava spreads every turn you don\'t destroy some! Clear tiles next to it to cool it down.', 'lava'],
+      ['relic', obj.includes('relic'), 'Pearls', 'Pearls can\'t be spelled. Clear the tiles below them to drop them to the bottom of the board.', 'relic'],
+      ['timer', obj.includes('timer'), 'Time Bombs', 'Each Time Bomb counts down every move. Spell a word through it to defuse it before it reaches zero!', 'timer'],
+      ['fog', lay.match(/[fg]/), 'Fog', 'Fog hides a letter. Clear a tile next to it to reveal what is underneath.', 'fog'],
+      ['lock', lay.match(/[lk]/), 'Vines', 'Vines lock a tile in place — it won\'t fall. Spell through it to cut the vine free.', 'vine'],
+      ['gold', obj.includes('gold'), 'Golden Tiles', 'Golden tiles are worth triple points. Collect them for your goal!', 'gold'],
+      ['long', obj.includes('long'), 'Long Words', 'This level wants long words. Look for plurals and endings like -ED, -ER and -ING!', 'long'],
+      ['mono', obj.includes('mono'), 'Color Words', 'Spell words using tiles that are all the same colour. They also score double!', 'mono'],
+      ['flip', this.def.flip, 'Gravity Flip', `Every ${this.def.flip} moves, gravity reverses and tiles fall the other way!`, 'prism'],
+      ['color', obj.includes('color'), 'Collect Colours', 'Clear tiles of the shown colour to fill your goal. Blasts count too!', null],
+    ].find(([k, cond]) => cond && !s['m_' + k]);
+    if (intro) {
+      const [k, , title, text, ico] = intro;
+      s['m_' + k] = 1; Store.save();
+      setTimeout(() => this.coach(title, text, ico ? `<span class="ico" style="width:72px;height:72px">${icon(ico)}</span>` : `<span class="lt col3" style="width:56px;height:58px"></span>`), 400);
+    }
+  }
+}
+export { hydrateIcons };

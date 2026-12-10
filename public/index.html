@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#2a0f45">
+  <meta name="description" content="WordCrush — spell words, set off rockets and bombs, and crush 300 levels across 10 worlds.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>WordCrush</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <div id="bg"><div class="bg-deco"></div></div>
+
+    <!-- Splash -->
+    <section id="splash" class="screen active">
+      <div class="splash-inner">
+        <div class="logo" aria-label="WordCrush">
+          <div class="logo-tiles"></div>
+          <div class="logo-sub">Spell · Blast · Crush</div>
+        </div>
+        <div class="splash-loader"><div class="bar"><i></i></div><span id="loadText">Loading dictionary…</span></div>
+        <button id="btnPlay" class="btn btn-big btn-primary hidden">Play</button>
+      </div>
+    </section>
+
+    <!-- Map -->
+    <section id="map" class="screen">
+      <header class="topbar">
+        <button class="chip chip-btn" id="mapStars" title="Stars"><span class="ico ico-star"></span><b>0</b></button>
+        <button class="chip chip-btn" id="mapCoins" title="Shop"><span class="ico ico-coin"></span><b>0</b><span class="plus">+</span></button>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="btnDaily" title="Daily gift"><span class="ico ico-gift"></span><i class="dot hidden"></i></button>
+        <button class="icon-btn" id="btnBoard" title="Leaderboard"><span class="ico ico-trophy"></span></button>
+        <button class="icon-btn" id="btnSettings" title="Settings"><span class="ico ico-gear"></span></button>
+      </header>
+      <div id="mapScroll"><div id="mapInner"></div></div>
+      <div class="map-footer">
+        <button class="chest-btn" id="btnChest"><span class="ico ico-chest"></span><div class="chest-prog"><i></i></div><small id="chestText">0/30</small></button>
+        <button class="btn btn-primary btn-play-next" id="btnContinue">Play <span id="nextLevelNum">1</span></button>
+      </div>
+    </section>
+
+    <!-- Game -->
+    <section id="game" class="screen">
+      <header class="hud">
+        <button class="icon-btn small" id="btnPause" title="Pause"><span class="ico ico-pause"></span></button>
+        <div class="hud-moves"><small>Moves</small><b id="hudMoves">20</b></div>
+        <div class="hud-goals" id="hudGoals"></div>
+        <div class="hud-score">
+          <small id="hudLevel">Level 1</small>
+          <b id="hudScore">0</b>
+          <div class="star-bar"><i id="hudStarFill"></i><span class="s s1"></span><span class="s s2"></span><span class="s s3"></span></div>
+        </div>
+      </header>
+      <div class="word-bar" id="wordBar">
+        <div class="word-letters" id="wordLetters"><span class="word-hint">Drag or tap letters to spell</span></div>
+        <div class="word-meta" id="wordMeta"></div>
+        <button class="word-go hidden" id="wordGo" title="Submit word">✓</button>
+      </div>
+      <div class="board-wrap" id="boardWrap">
+        <div class="board" id="board">
+          <div class="cells" id="cells"></div>
+          <div class="tiles" id="tiles"></div>
+          <canvas class="path-canvas" id="pathCanvas"></canvas>
+        </div>
+        <div class="banner-layer" id="bannerLayer"></div>
+      </div>
+      <div class="power" id="power">
+        <div class="power-icon" id="powerIcon"></div>
+        <div class="power-body">
+          <div class="power-label"><b id="powerName">Power</b><span id="powerPct">0%</span></div>
+          <div class="power-track"><i id="powerFill"></i></div>
+        </div>
+        <div class="streak hidden" id="streak">×1.0</div>
+      </div>
+      <nav class="boosters" id="boosters"></nav>
+    </section>
+
+    <canvas id="fx"></canvas>
+    <div id="modals"></div>
+    <div id="toasts"></div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

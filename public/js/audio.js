@@ -1,0 +1,93 @@
+// Synthesised sound effects and a light generative music loop (Web Audio, no assets).
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31];
+let ctx = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
+const state = { sfx: true, music: true };
+let musicTimer = null, musicStep = 0;
+
+function ensure() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return true; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return false;
+  ctx = new AC();
+  master = ctx.createGain(); master.gain.value = 0.9;
+  const comp = ctx.createDynamicsCompressor();
+  master.connect(comp); comp.connect(ctx.destination);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = state.sfx ? 0.55 : 0; sfxBus.connect(master);
+  musicBus = ctx.createGain(); musicBus.gain.value = state.music ? 0.16 : 0; musicBus.connect(master);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return true;
+}
+const hz = semi => 440 * Math.pow(2, (semi - 9) / 12); // semitone 0 = C4
+
+function tone(freq, { t = 0, dur = 0.18, type = 'sine', vol = 0.3, attack = 0.005, bus = sfxBus, slide = 0, detune = 0 } = {}) {
+  if (!ctx) return;
+  const now = ctx.currentTime + t;
+  const o = ctx.createOscillator(), gn = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, now); o.detune.value = detune;
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), now + dur);
+  gn.gain.setValueAtTime(0.0001, now);
+  gn.gain.exponentialRampToValueAtTime(vol, now + attack);
+  gn.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  o.connect(gn); gn.connect(bus);
+  o.start(now); o.stop(now + dur + 0.05);
+}
+function noise({ t = 0, dur = 0.3, vol = 0.3, freq = 1200, q = 0.8, type = 'lowpass', sweep = 0.3 } = {}) {
+  if (!ctx) return;
+  const now = ctx.currentTime + t;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, now); f.frequency.exponentialRampToValueAtTime(Math.max(60, freq * sweep), now + dur);
+  const gn = ctx.createGain(); gn.gain.setValueAtTime(vol, now); gn.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  src.connect(f); f.connect(gn); gn.connect(sfxBus);
+  src.start(now); src.stop(now + dur + 0.05);
+}
+
+export const Sound = {
+  unlock() { ensure(); },
+  setSfx(on) { state.sfx = on; if (sfxBus) sfxBus.gain.value = on ? 0.55 : 0; },
+  setMusic(on) { state.music = on; if (musicBus) musicBus.gain.value = on ? 0.16 : 0; if (!on) this.stopMusic(); else if (ctx) this.startMusic(); },
+  select(i) { if (!ensure()) return; const s = PENTA[Math.min(i, PENTA.length - 1)] + 12; tone(hz(s), { type: 'triangle', dur: 0.16, vol: 0.28 }); tone(hz(s + 12), { type: 'sine', dur: 0.1, vol: 0.08 }); },
+  deselect() { if (!ensure()) return; tone(hz(7), { type: 'triangle', dur: 0.08, vol: 0.12, slide: 0.8 }); },
+  invalid() { if (!ensure()) return; tone(160, { type: 'square', dur: 0.12, vol: 0.08 }); tone(120, { t: 0.08, type: 'square', dur: 0.16, vol: 0.08 }); },
+  word(len) {
+    if (!ensure()) return;
+    const base = 12 + Math.min(len, 8);
+    [0, 4, 7, 12].forEach((s, i) => tone(hz(base + s), { t: i * 0.05, type: 'triangle', dur: 0.32, vol: 0.18 }));
+    noise({ dur: 0.2, vol: 0.08, freq: 6000, type: 'highpass', sweep: 1 });
+  },
+  pop(n = 0) { if (!ensure()) return; tone(hz(24 + (n % 5) * 2), { type: 'sine', dur: 0.08, vol: 0.12, slide: 1.6 }); },
+  rocket() { if (!ensure()) return; noise({ dur: 0.45, vol: 0.35, freq: 400, type: 'bandpass', q: 2, sweep: 8 }); tone(300, { type: 'sawtooth', dur: 0.35, vol: 0.06, slide: 4 }); },
+  bomb() { if (!ensure()) return; noise({ dur: 0.7, vol: 0.6, freq: 900, sweep: 0.08 }); tone(90, { type: 'sine', dur: 0.5, vol: 0.5, slide: 0.4 }); },
+  prism() { if (!ensure()) return; for (let i = 0; i < 8; i++) tone(hz(24 + PENTA[i]), { t: i * 0.035, type: 'sine', dur: 0.25, vol: 0.12 }); noise({ dur: 0.5, vol: 0.1, freq: 8000, type: 'highpass', sweep: 1 }); },
+  power() { if (!ensure()) return; this.bomb(); [0, 7, 12, 19, 24].forEach((s, i) => tone(hz(12 + s), { t: 0.05 + i * 0.06, type: 'sawtooth', dur: 0.4, vol: 0.06 })); },
+  special() { if (!ensure()) return; [0, 7, 12, 19].forEach((s, i) => tone(hz(24 + s), { t: i * 0.04, type: 'sine', dur: 0.3, vol: 0.12 })); },
+  ice() { if (!ensure()) return; noise({ dur: 0.18, vol: 0.18, freq: 5000, type: 'highpass', sweep: 1 }); tone(hz(36), { dur: 0.1, vol: 0.06, type: 'triangle' }); },
+  thud() { if (!ensure()) return; tone(110, { type: 'sine', dur: 0.15, vol: 0.25, slide: 0.6 }); noise({ dur: 0.12, vol: 0.12, freq: 600 }); },
+  land() { if (!ensure()) return; tone(220, { type: 'sine', dur: 0.05, vol: 0.05, slide: 0.7 }); },
+  relic() { if (!ensure()) return; [0, 4, 7, 11, 14].forEach((s, i) => tone(hz(19 + s), { t: i * 0.07, type: 'sine', dur: 0.4, vol: 0.14 })); },
+  coin() { if (!ensure()) return; tone(hz(31), { type: 'square', dur: 0.07, vol: 0.06 }); tone(hz(36), { t: 0.07, type: 'square', dur: 0.2, vol: 0.06 }); },
+  star(i) { if (!ensure()) return; tone(hz(19 + i * 5), { type: 'triangle', dur: 0.5, vol: 0.2 }); tone(hz(31 + i * 5), { t: 0.05, type: 'sine', dur: 0.4, vol: 0.08 }); },
+  click() { if (!ensure()) return; tone(hz(19), { type: 'triangle', dur: 0.05, vol: 0.1 }); },
+  shuffle() { if (!ensure()) return; for (let i = 0; i < 6; i++) tone(hz(12 + PENTA[(i * 3) % 8]), { t: i * 0.05, type: 'triangle', dur: 0.12, vol: 0.08 }); },
+  tick() { if (!ensure()) return; tone(hz(28), { type: 'square', dur: 0.04, vol: 0.05 }); },
+  win() { if (!ensure()) return; [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => tone(hz(12 + s), { t: i * 0.09, type: 'triangle', dur: 0.5, vol: 0.16 })); [0, 4, 7].forEach(s => tone(hz(12 + s), { t: 0.7, dur: 1.2, type: 'sine', vol: 0.1 })); },
+  lose() { if (!ensure()) return; [7, 4, 0, -5].forEach((s, i) => tone(hz(12 + s), { t: i * 0.18, type: 'triangle', dur: 0.4, vol: 0.14 })); },
+  praise() { if (!ensure()) return; [12, 16, 19, 24].forEach((s, i) => tone(hz(12 + s), { t: i * 0.05, type: 'sine', dur: 0.35, vol: 0.12 })); },
+  startMusic() {
+    if (!state.music || !ensure() || musicTimer) return;
+    const prog = [[0, 4, 7, 11], [-3, 0, 4, 7], [-7, -3, 0, 5], [-5, -1, 2, 7]];
+    const tickLen = 0.28;
+    musicTimer = setInterval(() => {
+      if (!ctx || ctx.state !== 'running') return;
+      const bar = Math.floor(musicStep / 16) % prog.length, beat = musicStep % 16;
+      const chord = prog[bar];
+      if (beat === 0) chord.forEach(s => tone(hz(s), { dur: tickLen * 15, type: 'sine', vol: 0.1, attack: 0.4, bus: musicBus }));
+      if (beat % 2 === 0) { const s = chord[(beat / 2 + bar) % 4] + 24; tone(hz(s), { dur: 0.35, type: 'triangle', vol: (beat % 4 === 0 ? 0.09 : 0.05), bus: musicBus }); }
+      if (beat === 0 || beat === 8) tone(hz(chord[0] - 12), { dur: 1.2, type: 'triangle', vol: 0.12, bus: musicBus });
+      musicStep++;
+    }, tickLen * 1000);
+  },
+  stopMusic() { clearInterval(musicTimer); musicTimer = null; },
+};

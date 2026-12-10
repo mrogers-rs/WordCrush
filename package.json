@@ -1,0 +1,16 @@
+{
+  "name": "wordcrush",
+  "private": true,
+  "version": "1.0.0",
+  "description": "WordCrush — a word-spelling match puzzle game with 300 levels, specials, boosters and a global leaderboard.",
+  "type": "module",
+  "scripts": {
+    "build:dict": "node tools/build-dict.mjs node_modules",
+    "build:levels": "node tools/build-levels.mjs 1 300",
+    "serve": "python3 -m http.server 8787 --directory public"
+  },
+  "devDependencies": {
+    "naughty-words": "^1.2.0",
+    "wordlist-english": "^1.2.1"
+  }
+}

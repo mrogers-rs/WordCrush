@@ -1,0 +1,11 @@
+{
+  "name": "WordCrush",
+  "short_name": "WordCrush",
+  "description": "Spell words, set off rockets and bombs, and crush 300 levels across 10 worlds.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2a0f45",
+  "theme_color": "#2a0f45",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
