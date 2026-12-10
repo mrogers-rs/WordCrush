@@ -12,12 +12,42 @@ function ensure() {
   master = ctx.createGain(); master.gain.value = 0.9;
   const comp = ctx.createDynamicsCompressor();
   master.connect(comp); comp.connect(ctx.destination);
-  sfxBus = ctx.createGain(); sfxBus.gain.value = state.sfx ? 0.55 : 0; sfxBus.connect(master);
-  musicBus = ctx.createGain(); musicBus.gain.value = state.music ? 0.16 : 0; musicBus.connect(master);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = state.sfx ? 0.85 : 0; sfxBus.connect(master);
+  musicBus = ctx.createGain(); musicBus.gain.value = state.music ? 0.3 : 0; musicBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   return true;
+}
+// ---- unlocking ----
+// Browsers start audio suspended until a user gesture, and iOS also mutes Web Audio when
+// the ring/silent switch is on unless a media element is playing. So on every gesture we
+// resume the context, play a silent buffer, and keep a silent looping <audio> running.
+let keepAlive = null;
+function silentWav() {
+  const n = 4000, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => [...str].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function onGesture() {
+  if (!ensure()) return;
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch { /* ignore */ }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ignore */ }
+  if (!keepAlive) { keepAlive = new Audio(silentWav()); keepAlive.loop = true; keepAlive.setAttribute('playsinline', ''); }
+  if (keepAlive.paused && !document.hidden) keepAlive.play().catch(() => {});
+  if (state.music) Sound.startMusic();
+}
+if (typeof document !== 'undefined') {
+  for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, onGesture, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (keepAlive) keepAlive.pause(); if (ctx) ctx.suspend().catch(() => {}); }
+    else if (ctx) ctx.resume().catch(() => {});
+  });
 }
 const hz = semi => 440 * Math.pow(2, (semi - 9) / 12); // semitone 0 = C4
 
@@ -45,9 +75,10 @@ function noise({ t = 0, dur = 0.3, vol = 0.3, freq = 1200, q = 0.8, type = 'lowp
 }
 
 export const Sound = {
-  unlock() { ensure(); },
-  setSfx(on) { state.sfx = on; if (sfxBus) sfxBus.gain.value = on ? 0.55 : 0; },
-  setMusic(on) { state.music = on; if (musicBus) musicBus.gain.value = on ? 0.16 : 0; if (!on) this.stopMusic(); else if (ctx) this.startMusic(); },
+  unlock() { onGesture(); },
+  debug() { return { ctx: ctx ? ctx.state : 'none', music: !!musicTimer, keepAlive: keepAlive ? !keepAlive.paused : false, state }; },
+  setSfx(on) { state.sfx = on; if (sfxBus) sfxBus.gain.value = on ? 0.85 : 0; },
+  setMusic(on) { state.music = on; if (musicBus) musicBus.gain.value = on ? 0.3 : 0; if (!on) this.stopMusic(); else if (ctx) this.startMusic(); },
   select(i) { if (!ensure()) return; const s = PENTA[Math.min(i, PENTA.length - 1)] + 12; tone(hz(s), { type: 'triangle', dur: 0.16, vol: 0.28 }); tone(hz(s + 12), { type: 'sine', dur: 0.1, vol: 0.08 }); },
   deselect() { if (!ensure()) return; tone(hz(7), { type: 'triangle', dur: 0.08, vol: 0.12, slide: 0.8 }); },
   invalid() { if (!ensure()) return; tone(160, { type: 'square', dur: 0.12, vol: 0.08 }); tone(120, { t: 0.08, type: 'square', dur: 0.16, vol: 0.08 }); },
@@ -76,7 +107,7 @@ export const Sound = {
   lose() { if (!ensure()) return; [7, 4, 0, -5].forEach((s, i) => tone(hz(12 + s), { t: i * 0.18, type: 'triangle', dur: 0.4, vol: 0.14 })); },
   praise() { if (!ensure()) return; [12, 16, 19, 24].forEach((s, i) => tone(hz(12 + s), { t: i * 0.05, type: 'sine', dur: 0.35, vol: 0.12 })); },
   startMusic() {
-    if (!state.music || !ensure() || musicTimer) return;
+    if (!state.music || !ctx || musicTimer) return;
     const prog = [[0, 4, 7, 11], [-3, 0, 4, 7], [-7, -3, 0, 5], [-5, -1, 2, 7]];
     const tickLen = 0.28;
     musicTimer = setInterval(() => {

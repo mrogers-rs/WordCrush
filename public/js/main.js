@@ -62,7 +62,6 @@ const app = {
     const play = $('#btnPlay');
     play.classList.remove('hidden');
     play.onclick = () => { Sound.unlock(); Sound.click(); Sound.startMusic(); this.showMap(); setTimeout(() => this.maybeDaily(), 600); LB.flush(); };
-    addEventListener('visibilitychange', () => { if (document.hidden) Sound.stopMusic(); else if (this.screen !== 'splash') Sound.startMusic(); });
   },
 
   logo() {
@@ -263,6 +262,7 @@ const app = {
 };
 
 window.__app = app;
+window.__sound = Sound;
 window.addEventListener('DOMContentLoaded', () => app.boot());
 // Prevent pinch-zoom / double-tap zoom on iOS while playing
 document.addEventListener('gesturestart', e => e.preventDefault());
