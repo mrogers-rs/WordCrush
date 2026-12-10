@@ -1,25 +1,29 @@
-// Procedural level designer. Produces level definitions (layout + objectives) for
-// all 300 levels; build-levels.mjs then calibrates moves and star thresholds by simulation.
+// Procedural level designer for the clear-the-board game. Produces each level's board size,
+// colours, letter mix and twist layout; build-levels.mjs then picks a seed the solver can
+// clear and sets the star par.
 import { mulberry32 } from '../public/js/engine.js';
 
-export const COLS = 7, ROWS = 8;
+export function tierOf(i) { return i === 29 || i === 19 || i === 9 ? 2 : i % 5 === 4 ? 1 : 0; }
+
+// Board size ramps up inside each world (later worlds start a bit bigger).
+function sizeFor(w, i, tier) {
+  const steps = [[5, 5], [5, 6], [6, 6], [6, 7], [7, 7], [7, 8]];
+  let k = Math.min(steps.length - 1, Math.floor(i / 6) + Math.min(2, Math.floor(w / 2)) + (tier ? 1 : 0));
+  if (w === 0 && i < 3) k = 0;
+  const [cols, rows] = steps[k];
+  return { cols, rows };
+}
 
 const SHAPES = {
   full: () => true,
-  notch: (r, c) => !((r === 0 || r === ROWS - 1) && (c === 0 || c === COLS - 1)),
-  topnotch: (r, c) => !(r === 0 && (c === 0 || c === COLS - 1)),
-  hourglass: (r, c) => !((r === 3 || r === 4) && (c === 0 || c === COLS - 1)),
-  pillar: (r, c) => !((r === 3 || r === 4) && c === 3),
-  ring: (r, c) => !((r === 3 || r === 4) && (c === 2 || c === 4)) ,
-  arch: (r, c) => !(r >= 6 && c === 3),
-  diamond: (r, c) => { const d = Math.abs(c - 3); return !(r === 0 && d >= 2) && !(r === ROWS - 1 && d >= 2) && !(r === 1 && d === 3) && !(r === ROWS - 2 && d === 3); },
-  bowl: (r, c) => !(r <= 1 && c === 3),
-  wings: (r, c) => !((r === 0 || r === 1) && c === 3) && !((r === 6 || r === 7) && (c === 0 || c === 6)),
-  zig: (r, c) => !((r === 2 && c === 1) || (r === 2 && c === 5) || (r === 5 && c === 3)),
+  notch: (r, c, R, C) => !((r === 0 || r === R - 1) && (c === 0 || c === C - 1)),
+  topnotch: (r, c, R, C) => !(r === 0 && (c === 0 || c === C - 1)),
+  pillar: (r, c, R, C) => !(r === Math.floor(R / 2) && c === Math.floor(C / 2) && C % 2),
+  diamond: (r, c, R, C) => { const m = (C - 1) / 2, d = Math.abs(c - m); return !(r === 0 && d >= m - 0.5) && !(r === R - 1 && d >= m - 0.5); },
+  bowl: (r, c, R, C) => !(r === 0 && Math.abs(c - (C - 1) / 2) < 1),
+  zig: (r, c, R, C) => !((r === 1 && c === 1) || (r === 1 && c === C - 2)),
 };
 const SHAPE_KEYS = Object.keys(SHAPES);
-
-export function tierOf(i) { return i === 29 || i === 19 || i === 9 ? 2 : i % 5 === 4 ? 1 : 0; }
 
 export function designLevel(n) {
   const w = Math.floor((n - 1) / 30), i = (n - 1) % 30;
@@ -27,92 +31,54 @@ export function designLevel(n) {
   const ri = k => Math.floor(rng() * k);
   const pick = a => a[ri(a.length)];
   const tier = tierOf(i);
-  const prog = i / 29; // progress through world 0..1
-  const level = { n, w, i, tier, cols: COLS, rows: ROWS, colors: (w === 0 && i < 12) ? 4 : 5, vowels: 0.42, letters: 0.45, obj: [] };
+  const prog = i / 29;
+  const { cols: COLS, rows: ROWS } = sizeFor(w, i, tier);
+  const colors = w === 0 ? (i < 8 ? 3 : 4) : tier === 2 || (w >= 6 && prog > 0.6) ? 5 : 4;
+  const level = { n, w, i, tier, cols: COLS, rows: ROWS, colors, vowels: 0.42, letters: 0.45 };
 
-  // shape
   let shape = 'full';
-  if (n > 4) shape = i % 3 === 0 ? 'full' : pick(SHAPE_KEYS.slice(1, Math.min(SHAPE_KEYS.length, 3 + w + Math.floor(prog * 6))));
+  // boards stay rectangular so empty columns can close up
   const grid = [];
-  for (let r = 0; r < ROWS; r++) { grid.push([]); for (let c = 0; c < COLS; c++) grid[r].push(SHAPES[shape](r, c) ? '.' : '_'); }
+  for (let r = 0; r < ROWS; r++) { grid.push([]); for (let c = 0; c < COLS; c++) grid[r].push(SHAPES[shape](r, c, ROWS, COLS) ? '.' : '_'); }
   const valid = (r, c) => r >= 0 && c >= 0 && r < ROWS && c < COLS && grid[r][c] !== '_';
-  const setSym = (r, c, ch) => { if (valid(r, c)) grid[r][c] = ch; if (valid(r, COLS - 1 - c)) grid[r][COLS - 1 - c] = ch; };
   const plain = (r, c) => valid(r, c) && grid[r][c] === '.';
-
-  const placeIce = (amount, double) => { // board-clearing patterns
-    const pat = amount >= 40 ? 4 : ri(5);
-    const cells = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      if (!plain(r, c)) continue;
-      let on = false;
-      if (pat === 0) on = r >= ROWS - Math.ceil(amount / COLS);
-      else if (pat === 1) on = Math.abs(c - 3) + Math.abs(r - 3.5) <= amount / 5;
-      else if (pat === 2) on = (r + c) % 2 === 0 ? r >= ROWS - Math.ceil(amount / 3.5) : r >= ROWS - Math.ceil(amount / 7);
-      else if (pat === 3) on = c <= 1 || c >= COLS - 2 ? r >= ROWS - Math.ceil(amount / 4) : r >= ROWS - Math.ceil(amount / 14);
-      else on = true;
-      if (on) cells.push([r, c]);
-    }
-    cells.sort((x, y) => y[0] - x[0]);
-    for (const [r, c] of cells.slice(0, amount)) grid[r][c] = double && (r + c) % 3 !== 0 ? 'I' : 'i';
-  };
-  const placeSym = (count, ch, rowMin, rowMax) => {
+  const setSym = (r, c, ch) => { if (plain(r, c)) grid[r][c] = ch; if (plain(r, COLS - 1 - c)) grid[r][COLS - 1 - c] = ch; };
+  const scatter = (count, ch, rowMin = 0, rowMax = ROWS - 1) => {
     let placed = 0;
-    for (let tries = 0; tries < 200 && placed < count; tries++) {
+    for (let tries = 0; tries < 300 && placed < count; tries++) {
       const r = rowMin + ri(rowMax - rowMin + 1), c = ri(Math.ceil(COLS / 2));
       if (!plain(r, c) || !plain(r, COLS - 1 - c)) continue;
       setSym(r, c, ch); placed += c === (COLS - 1) / 2 ? 1 : 2;
     }
   };
-  const crateBand = (hpMax) => {
-    const r = 3 + ri(3);
-    for (let c = 0; c < COLS; c++) if (plain(r, c) && (c % 2 === 0 || rng() < 0.4)) grid[r][c] = String(1 + ri(hpMax));
-  };
+  const cellCount = grid.flat().filter(x => x !== '_').length;
+  const amt = (lo, hi) => Math.round((lo + (hi - lo) * prog + tier * 2) * cellCount / 49);
 
-  const colorObj = (k = 1) => {
-    const cs = [0, 1, 2, 3, 4].slice(0, level.colors).sort(() => rng() - 0.5).slice(0, k);
-    for (const c of cs) level.obj.push({ t: 'color', c, n: Math.round((16 + w * 1.5 + prog * 12 + tier * 6) / (k > 1 ? 1.4 : 1)) });
-  };
-  const wordObj = () => level.obj.push({ t: 'word', n: Math.round(3 + prog * 4 + tier * 2 + Math.min(w, 5) * 0.4) });
-  const iceLvl = (amt, dbl) => { placeIce(Math.min(56, amt), dbl); level.obj.push({ t: 'ice', n: 0 }); };
-  const twist = (kind) => {
+  const twist = kind => {
     switch (kind) {
-      case 'ice': iceLvl(Math.round((w ? 18 : 10) + prog * 22 + tier * 8 + Math.min(w, 4) * 2), w >= 1 && (rng() < 0.3 + prog * 0.4)); break;
-      case 'relic': level.relics = { total: Math.round(2 + prog * 2 + tier), max: tier ? 2 : 1 + (prog > 0.5 ? 1 : 0) }; level.obj.push({ t: 'relic', n: level.relics.total }); break;
-      case 'crate': { const hp = Math.min(3, 1 + Math.floor(prog * 2) + (tier ? 1 : 0)); crateBand(hp); if (w >= 3 && (prog > 0.25 || tier)) crateBand(hp); if (prog > 0.3) placeSym(2 + tier * 2, String(1 + ri(Math.min(3, hp + 1))), 0, 2); } level.obj.push({ t: 'crate', n: 0 }); break;
-      case 'lava': placeSym(2 + (prog > 0.5 ? 1 : 0) + tier, 'v', ROWS - 4, ROWS - 1); level.obj.push({ t: 'lava', n: 1 }); break;
-      case 'timer': level.timers = { start: Math.max(6, 11 - Math.floor(prog * 4) - tier), chance: 0.05 + prog * 0.04, max: 1 + (prog > 0.4 ? 1 : 0) + (tier ? 1 : 0) }; placeSym(1, 't', 1, 3); level.obj.push({ t: 'timer', n: Math.round(3 + prog * 4 + tier * 2) }); break;
-      case 'fog': placeSym(4 + Math.round(prog * 8) + tier * 2, 'f', 0, ROWS - 1); level.fogSpawn = 0.04 + prog * 0.06; break;
-      case 'lock': placeSym(4 + Math.round(prog * 6) + tier * 2, 'l', 1, ROWS - 1); break;
-      case 'gold': level.gold = 0.06; level.obj.push({ t: 'gold', n: Math.round(5 + prog * 6 + tier * 2) }); break;
-      case 'word': wordObj(); break;
-      case 'color': colorObj(rng() < 0.3 + prog * 0.4 ? 2 : 1); break;
+      case 'ice': scatter(amt(4, 12), 'i', Math.floor(ROWS / 3)); if (w >= 1 && prog > 0.3) scatter(amt(1, 5), 'I', Math.floor(ROWS / 2)); break;
+      case 'relic': scatter(Math.round(1 + prog * 2 + tier), 'r', 0, 1); break;
+      case 'crate': scatter(amt(3, 8), String(1 + ri(Math.min(3, 1 + Math.floor(prog * 2) + (tier ? 1 : 0)))), 2, ROWS - 1); break;
+      case 'timer': level.timerStart = Math.max(7, 12 - Math.floor(prog * 4) - tier); scatter(1 + (prog > 0.5 ? 1 : 0), 't', 0, ROWS - 2); break;
+      case 'fog': scatter(amt(4, 10), 'f'); break;
+      case 'lock': scatter(amt(3, 8), 'l', 1); break;
     }
   };
 
-  // world-specific design (board-clearing goals; no score targets)
   const plan = [];
-  if (w === 0) {
-    if (i === 0) plan.push('color');
-    else if (i === 1) plan.push('word');
-    else if (i < 5) plan.push(i % 2 ? 'ice' : 'color');
-    else if (i < 10) plan.push(pick(['ice', 'ice', 'color', 'word']));
-    else plan.push(pick(['ice', 'ice', 'color', 'word']), ...(prog > 0.5 && rng() < 0.4 ? [pick(['color', 'word'])] : []));
-  } else if (w === 1) { plan.push('ice'); if (rng() < 0.25 + prog * 0.3) plan.push(pick(['word', 'color'])); }
-  else if (w === 2) { plan.push('relic'); if (rng() < 0.5) plan.push('ice'); if (prog > 0.5 && rng() < 0.3) plan.push('color'); }
-  else if (w === 3) { plan.push(i % 3 === 1 ? 'lava' : 'crate'); if (prog > 0.35 && rng() < 0.5) plan.push(i % 3 === 1 ? 'crate' : 'lava'); if (rng() < 0.4) plan.push('ice'); }
-  else if (w === 4) { plan.push('timer'); if (rng() < 0.6) plan.push(pick(['crate', 'ice', 'color'])); }
-  else if (w === 5) { plan.push('fog', pick(['ice', 'ice', 'relic', 'color', 'crate'])); }
-  else if (w === 6) { plan.push('lock', pick(['crate', 'ice', 'ice', 'relic'])); }
-  else if (w === 7) { level.vowels = 0.36 - prog * 0.03; plan.push('gold'); if (rng() < 0.6) plan.push(pick(['lock', 'ice', 'crate'])); }
-  else if (w === 8) { level.letters = 0.55; plan.push('word'); if (rng() < 0.6) plan.push(pick(['color', 'ice', 'ice', 'crate', 'timer'])); }
-  else { level.flip = i < 3 ? 5 : pick([4, 5, 6]); const pool = ['ice', 'ice', 'relic', 'crate', 'lava', 'timer', 'gold', 'word', 'color']; plan.push(pick(pool)); if (rng() < 0.35 + prog * 0.35) plan.push(pick(pool)); }
-
-  const uniq = [...new Set(plan)];
-  // fog/lock twists don't carry their own objective; pair them with one
-  for (const k of uniq) twist(k);
-  if (!level.obj.length) iceLvl(Math.round(16 + prog * 20), false);
+  if (w === 0) { if (i >= 12 && rng() < 0.5) plan.push('ice'); }
+  else if (w === 1) plan.push('ice');
+  else if (w === 2) { plan.push('relic'); if (rng() < 0.4) plan.push('ice'); }
+  else if (w === 3) { plan.push('crate'); if (prog > 0.4 && rng() < 0.4) plan.push('ice'); }
+  else if (w === 4) { plan.push('timer'); if (rng() < 0.5) plan.push(pick(['crate', 'ice'])); }
+  else if (w === 5) plan.push('fog', ...(rng() < 0.5 ? [pick(['ice', 'relic', 'crate'])] : []));
+  else if (w === 6) plan.push('lock', ...(rng() < 0.5 ? [pick(['crate', 'ice', 'relic'])] : []));
+  else if (w === 7) { level.vowels = 0.36; plan.push(pick(['crate', 'ice', 'lock'])); }
+  else if (w === 8) { level.letters = 0.6; plan.push(pick(['ice', 'crate', 'fog', 'timer'])); }
+  else { level.flip = pick([3, 4, 5]); const pool = ['ice', 'relic', 'crate', 'timer', 'fog', 'lock']; plan.push(pick(pool)); if (rng() < 0.3 + prog * 0.4) plan.push(pick(pool)); }
+  for (const k of new Set(plan)) twist(k);
   level.layout = grid.map(r => r.join(''));
-  level.meter = 26 + w * 2;
+  level.meter = 22 + w * 2;
   level.shape = shape;
   return level;
 }

@@ -12,6 +12,18 @@ import { $, openModal, toast, fmt, esc, confirmBox, closeAll } from './ui.js';
 
 const PRE = ['rocket', 'bomb', 'headstart'];
 
+// Small cards for the twists on a level's board (shown on the level-start screen).
+function twistCards(def) {
+  const lay = def.layout.join('');
+  const cnt = re => (lay.match(re) || []).length;
+  const items = [
+    ['ice', cnt(/[iI]/g), 'frozen tiles'], ['crate', cnt(/[123]/g), 'crates'], ['relic', cnt(/r/g), 'pearls'],
+    ['timer', cnt(/t/g), 'time bombs'], ['fog', cnt(/[fg]/g), 'in fog'], ['vine', cnt(/[lk]/g), 'vines'],
+  ].filter(x => x[1]);
+  if (def.flip) items.push(['prism', def.flip, 'gravity flip every']);
+  return items.map(([ic, n, txt]) => `<div class="goal-card"><div class="gi"><span class="ico">${icon(ic)}</span></div><b>${n}</b><small>${txt}</small></div>`).join('');
+}
+
 const app = {
   screen: 'splash',
   levels: [], themes: [], trie: null, hintTrie: null,
@@ -151,8 +163,8 @@ const app = {
         <p>${esc(w.twist)}</p><div class="wb-power" style="display:inline-flex;align-items:center;gap:8px;margin:6px 0 4px;padding:6px 12px 6px 6px;border-radius:14px;background:#f0e6fc;font-size:13px"><span class="power-icon" style="width:32px;height:32px;border-radius:10px;--accent:${w.accent}">${POWER_ICONS[def.w]}</span><span><b>${esc(w.power.name)}</b> — ${esc(w.power.desc)}</span></div>`
         : `<div class="ribbon" style="--rb1:${w.bg[1]};--rb2:${w.accent}"><small>${esc(w.name)}</small>Level ${n}</div>`}
       ${tierTxt ? `<div style="margin:4px 0 8px">${tierTxt}</div>` : ''}
-      <h3>Goals · ${def.moves} moves</h3>
-      <div class="goal-cards">${def.obj.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${['ice', 'crate', 'lava'].includes(o.t) ? 'All' : o.n}</b><small>${goalText(o)}</small></div>`).join('')}</div>
+      <h3>Clear the board in ${def.moves} moves</h3>
+      <div class="goal-cards"><div class="goal-card"><div class="gi">${goalIcon({ t: 'clear' })}</div><b>${def.layout.join('').replace(/_/g, '').length}</b><small>tiles to clear</small></div>${twistCards(def)}</div>
       <p style="font-size:13px;margin:6px 0">${starRule(def)}</p>
       ${best ? `<p style="font-size:13px">Your best: <b>${'★'.repeat(s.stars[n] || 0)}</b>${best >= 1000 ? ` · ${Math.round((best - 1000) / 250)} moves left` : ''}</p>` : ''}
       ${n >= BOOSTERS.rocket.unlock ? `<h3>Boosters</h3><div class="pre-boosts">${PRE.map(b => {
@@ -250,9 +262,11 @@ const app = {
       <h3>How to play</h3>
       <p style="text-align:left;font-size:14px">• Drag (or tap) through <b>3+ touching tiles</b> — diagonals count.<br>
       • <b>Match</b>: all the same colour. Gems and letter blocks both count.<br>
-      • <b>Word</b>: letter blocks spelling a word, in any colours. Words splash all 8 neighbours (ice, crates, vines) and <b>4+ letter words are free moves</b>.<br>
-      • Match <b>5</b> / spell <b>4</b> → Rocket · <b>7</b> / <b>5</b> → Bomb · <b>9</b> / <b>6</b> → Prism. Include a special in a move to fire it.<br>
-      • Clear the level goals to win. Finish with moves to spare for more ★ and a bonus frenzy!</p>
+      • <b>Word</b>: letter blocks spelling a word, in any colours. Words also splash all 8 neighbours (thaw frozen tiles, break crates, cut vines).<br>
+      • Cleared tiles are gone for good — the rest fall down and empty columns close up. Clear <b>every tile</b> to win.<br>
+      • When only 1 or 2 tiles of a colour are left, you can clear them on their own.<br>
+      • Match <b>5</b> / spell <b>4</b> → Rocket · <b>7</b> / <b>5</b> → Bomb · <b>9</b> / <b>6</b> → Prism. Tap a special twice to fire it.<br>
+      • No moves possible? The board shuffles for free. Finish with moves to spare for more ★.</p>
       <p style="font-size:12px">Stats: ${Store.s.stats.won} wins · ${fmt(Store.s.stats.words)} words${Store.s.stats.bestWord ? ` · best word <b>${esc(Store.s.stats.bestWord.toUpperCase())}</b>` : ''}</p>
       <div class="row"><button class="btn btn-ghost btn-sm" style="color:#e0234f;box-shadow:inset 0 0 0 2px #f5c2cf" data-reset>Reset progress</button></div>`);
     m.el.querySelectorAll('.switch').forEach(sw => sw.onclick = () => { const k = sw.dataset.k; s[k] = !s[k]; sw.classList.toggle('on', s[k]); Store.save(); this.applySettings(); });

@@ -1,5 +1,5 @@
 // Game screen controller: HUD, word bar, boosters, tutorials, win/lose flow.
-import { Engine, SPECIAL_INFO, MATCH_SPECIAL, WORD_SPECIAL, FREE_WORD_LEN } from './engine.js';
+import { Engine, SPECIAL_INFO, MATCH_SPECIAL, WORD_SPECIAL } from './engine.js';
 import { BoardView } from './board.js';
 import { WORLDS, COLOR_NAMES } from './worlds.js';
 import { Store, BOOSTERS, EXTRA_MOVES_PRICE } from './store.js';
@@ -13,24 +13,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const IN_GAME = ['hammer', 'shuffle', 'swap', 'wild'];
 
 export function goalIcon(o) {
-  switch (o.t) {
-    case 'color': return gemIcon(o.c);
-    case 'word': return `<span class="ico">${icon('word')}</span>`;
-    default: return `<span class="ico">${icon(o.t)}</span>`;
-  }
+  return `<span class="ico">${icon(o.t === 'clear' ? 'clear' : o.t)}</span>`;
 }
 export function goalText(o) {
-  switch (o.t) {
-    case 'color': return `Collect ${o.n} ${COLOR_NAMES[o.c]} gems`;
-    case 'word': return `Spell ${o.n} word${o.n > 1 ? 's' : ''}`;
-    case 'ice': return 'Break all the ice';
-    case 'crate': return 'Smash every crate';
-    case 'lava': return 'Clear all the lava';
-    case 'relic': return `Drop ${o.n} Pearl${o.n > 1 ? 's' : ''} to the bottom`;
-    case 'gold': return `Collect ${o.n} golden tiles`;
-    case 'timer': return `Defuse ${o.n} Time Bombs`;
-  }
-  return '';
+  return o.t === 'clear' ? 'Clear every tile' : '';
 }
 export function starRule(def) {
   const st = def.stars || [0, 2, 5];
@@ -106,7 +92,7 @@ export class Game {
     }
     prog.forEach((o, i) => {
       const g = el.querySelector(`[data-i="${i}"]`);
-      const left = String(Math.max(0, o.need - o.have));
+      const left = String(o.left != null ? o.left : Math.max(0, o.need - o.have));
       const b = g.querySelector('b');
       if (b.textContent !== left && !full) { g.classList.remove('bump'); void g.offsetWidth; g.classList.add('bump'); }
       b.textContent = o.done ? '' : left;
@@ -169,7 +155,7 @@ export class Game {
     this.previewValid = false; this.previewKind = null; this.previewCol = null;
     if (!path.length) {
       this.lastLen = 0;
-      letters.innerHTML = '<span class="word-hint">' + (this.eng && this.eng.status === 'play' ? 'Match 3+ same-colour gems or spell a word' : '') + '</span>';
+      letters.innerHTML = '<span class="word-hint">' + (this.eng && this.eng.status === 'play' ? 'Match 3+ same colour or spell a word' : '') + '</span>';
       meta.innerHTML = ''; go.classList.add('hidden');
       return;
     }
@@ -190,8 +176,10 @@ export class Game {
       let m = '';
       if (pv.type === 'word') {
         bar.classList.add(pv.theme ? 'theme' : 'word');
-        if (pv.free) m += '<span class="free">FREE MOVE</span>';
         if (pv.theme) m += ' <span class="tag">THEME</span>';
+      } else if (pv.type === 'fire') {
+        bar.classList.add('word');
+        m += '<span class="free">TAP AGAIN TO FIRE</span>';
       } else {
         bar.classList.add('match');
         bar.style.setProperty('--mc', ['#ff4f74', '#ffb52e', '#2fd07a', '#3d8dff', '#a86bff'][pv.col] || '#fff');
@@ -200,7 +188,7 @@ export class Game {
       if (pv.make) m += ` <span class="ico">${icon(pv.make === 'rh' || pv.make === 'rv' ? 'rocket' : pv.make)}</span>`;
       meta.innerHTML = m;
     } else meta.innerHTML = '';
-    go.classList.toggle('hidden', !(path.length >= 3 && !this.board.pressing));
+    go.classList.toggle('hidden', !(pv.valid && !this.board.pressing));
     this.board.drawPath();
   }
 
@@ -231,7 +219,8 @@ export class Game {
   async afterAction(steps = []) {
     const made = steps.find(s => s.t === 'special' && !s.frenzy && s.sp !== 'wild');
     if (made) this.coachSpecial(made.sp);
-    if (steps.some(s => s.t === 'power')) { this.banner(this.world.power.name + '!', 'World Power ready — clear it in a move'); this.coachOnce('power', () => this.coach('World Power', `Your power meter filled up and a <b>${this.world.power.name}</b> tile appeared! ${this.world.power.desc} Include it in a match or a word to unleash it.`, `<div class="demo"><div class="tile gem sp-pw" style="--accent:${this.world.accent}"><div class="face"><span class="badge">${POWER_ICONS[this.def.w]}</span></div></div></div>`)); }
+    if (steps.some(s => s.t === 'power')) { this.banner(this.world.power.name + '!', 'World Power ready — tap it twice to fire'); this.coachOnce('power', () => this.coach('World Power', `Your power meter filled up and a <b>${this.world.power.name}</b> tile appeared! ${this.world.power.desc} Tap it twice (or include it in a move) to unleash it.`, `<div class="demo"><div class="tile gem sp-pw" style="--accent:${this.world.accent}"><div class="face"><span class="badge">${POWER_ICONS[this.def.w]}</span></div></div></div>`)); }
+    if (this.eng.status === 'play' && this.eng.colourCounts().some(k => k > 0 && k < 3)) this.coachOnce('lastTiles', () => this.coach('Last Tiles', 'When only <b>1 or 2</b> tiles of a colour are left, you can clear them on their own — just tap (or drag) them and press ✓.', `<span class="gemi" style="width:64px;height:64px">${GEM_SVG[0]}</span>`));
     if (this.eng.status === 'won') { await this.winSequence(); return; }
     if (this.eng.status === 'lost') { await wait(400); this.showLose(); return; }
     this.board.busy = false;
@@ -252,8 +241,8 @@ export class Game {
       else if (n === 6) txt = 'Brilliant!';
       else if (n === 5) txt = 'Sweet!';
       else if (n === 4) txt = 'Nice Word!';
-      if (txt && !sub) sub = res.word.toUpperCase() + (pv.free ? ' · free move' : '');
-    } else {
+      if (txt && !sub) sub = res.word.toUpperCase();
+    } else if (pv.type === 'match') {
       const n = res.steps[0] ? res.steps[0].path.length : 0;
       if (n >= 9) txt = 'Divine!'; else if (n >= 7) txt = 'Delicious!'; else if (n >= 5) txt = 'Tasty!';
     }
@@ -338,18 +327,11 @@ export class Game {
     clearTimeout(this.idleTimer);
     await wait(300);
     Sound.win();
-    this.banner('Board Cleared!', this.eng.moves > 0 ? 'Bonus Frenzy!' : '');
-    await wait(1100);
-    if (this.eng.moves > 0 || this.hasSpecials()) {
-      const steps = this.eng.frenzy();
-      await this.board.play(steps, true);
-      this.updateHUD();
-    }
-    await wait(400);
+    this.banner('Board Cleared!', this.eng.movesLeftAtWin ? `${this.eng.movesLeftAtWin} moves to spare` : '');
+    FX.confetti(90);
+    await wait(1500);
     this.showWin();
   }
-  hasSpecials() { let f = false; this.eng.eachTile(t => { if (t.sp) f = true; }); return f; }
-
   showWin() {
     const e = this.eng, n = this.n;
     const stars = e.starsFor();
@@ -398,8 +380,8 @@ export class Game {
     const prog = e.objectiveProgress();
     const m = openModal(`
       <div class="ribbon" style="--rb1:#9a8ab8;--rb2:#5d4a80"><small>Level ${this.n}</small>${timer ? 'Kaboom!' : 'Out of Moves!'}</div>
-      <p>${timer ? 'A Time Bomb went off! Defuse it by including it in a match or a word.' : 'So close! Here is how far you got:'}</p>
-      <div class="goal-cards">${prog.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${o.have + '/' + o.need}</b><small>${goalText(o)}</small></div>`).join('')}</div>
+      <p>${timer ? 'A Time Bomb went off! Clear it in a match or a word before it hits zero.' : 'So close! Tiles still on the board:'}</p>
+      <div class="goal-cards">${prog.map(o => `<div class="goal-card"><div class="gi">${goalIcon(o)}</div><b>${o.left} left</b><small>${goalText(o)}</small></div>`).join('')}</div>
       <div class="row" style="flex-direction:column"><button class="btn btn-gold" data-more><span class="ico ico-coin"></span>${fmt(price)} · ${timer ? 'Reset bombs +5 moves' : '+5 Moves'}</button>
       <div style="display:flex;gap:10px"><button class="btn btn-ghost btn-sm" style="flex:1;color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" data-map>Map</button><button class="btn btn-primary btn-sm" style="flex:1" data-retry>Retry</button></div></div>
       <p style="font-size:13px">You have ${fmt(Store.s.coins)} coins</p>`, { closable: false });
@@ -447,11 +429,11 @@ export class Game {
     const key = 'sp_' + (sp === 'rv' ? 'rh' : sp);
     const demo = `<div class="demo"><div class="tile gem col3 sp-${sp}"><div class="face"><div class="fx"></div><span class="gm">${GEM_SVG[3]}</span>${sp === 'rh' || sp === 'rv' ? `<span class="badge">${ICONS.rocket()}</span>` : sp === 'bomb' ? `<span class="badge">${ICONS.bomb()}</span>` : ''}</div></div></div>`;
     const text = {
-      rh: `You built a <b>Rocket</b>! Match <b>${MATCH_SPECIAL.rocket}</b> gems or spell a <b>${WORD_SPECIAL.rocket}-letter word</b> to make one. Include it in your next move to clear a whole row or column.`,
-      bomb: `A <b>Bomb</b>! Match <b>${MATCH_SPECIAL.bomb}</b> gems or spell a <b>${WORD_SPECIAL.bomb}-letter word</b>. Include it in a move to blast everything around it.`,
-      prism: `Incredible — a <b>Prism</b>! Match <b>${MATCH_SPECIAL.prism}</b> gems or spell <b>${WORD_SPECIAL.prism}+ letters</b>. Include it in a move to clear every tile of its colour.`,
+      rh: `You built a <b>Rocket</b>! Match <b>${MATCH_SPECIAL.rocket}</b> gems or spell a <b>${WORD_SPECIAL.rocket}-letter word</b> to make one. Tap it twice (or include it in a move) to clear a whole row or column.`,
+      bomb: `A <b>Bomb</b>! Match <b>${MATCH_SPECIAL.bomb}</b> gems or spell a <b>${WORD_SPECIAL.bomb}-letter word</b>. Tap it twice to blast everything around it.`,
+      prism: `Incredible — a <b>Prism</b>! Match <b>${MATCH_SPECIAL.prism}</b> gems or spell <b>${WORD_SPECIAL.prism}+ letters</b>. Tap it twice to clear every tile of its colour.`,
     }[sp === 'rv' ? 'rh' : sp];
-    if (text) this.coachOnce(key, () => setTimeout(() => this.coach(SPECIAL_INFO[sp].name + '!', text + ' <br><small>Tip: specials join any match of their colour.</small>', demo), 300));
+    if (text) this.coachOnce(key, () => setTimeout(() => this.coach(SPECIAL_INFO[sp].name + '!', text + ' <br><small>Tip: specials also join any match of their colour.</small>', demo), 300));
   }
   tip(text, pos = 'bottom') {
     this.hideTip();
@@ -486,32 +468,27 @@ export class Game {
     if (n === 1 && !s.t1) {
       s.t1 = 1; Store.save();
       const m = this.eng.findMatches({ limit: 30, maxLen: 4 }).sort((a, b) => a.path.length - b.path.length)[0];
-      this.tip('<b>Drag</b> through <b>3 or more</b> touching gems of the same colour to clear them. Diagonals count!');
+      this.tip('<b>Clear the whole board!</b> Drag through <b>3 or more</b> touching tiles of the same colour. Diagonals count!');
       if (m) this.showHand(m.path.slice(0, Math.max(3, Math.min(4, m.path.length))));
       return;
     }
     if (n === 2 && !s.t2) {
       s.t2 = 1; Store.save();
       const w = this.eng.findWords({ trie: this.app.hintTrie, minLen: 3, maxLen: 4, limit: 200 })[0];
-      this.tip(`<b>Letter blocks</b> can also spell words — in any colours! Words splash everything around them, and <b>${FREE_WORD_LEN}+ letter words cost no move</b>.`);
+      this.tip('<b>Letter blocks</b> can also spell words — in any colours! A word clears its letters and splashes the tiles around it.');
       if (w) this.showHand(w.path);
       return;
     }
-    if (n === 3 && !s.t3) { s.t3 = 1; Store.save(); this.tip(`Big moves build specials: match <b>${MATCH_SPECIAL.rocket}</b> gems or spell <b>${WORD_SPECIAL.rocket}</b> letters for a Rocket. Finish with moves to spare for more ★!`); setTimeout(() => this.hideTip(), 9000); return; }
-    const obj = this.def.obj.map(o => o.t);
+    if (n === 3 && !s.t3) { s.t3 = 1; Store.save(); this.tip(`Big moves build specials: match <b>${MATCH_SPECIAL.rocket}</b> or spell <b>${WORD_SPECIAL.rocket}</b> letters for a Rocket. <b>Tap a special twice</b> to fire it!`); setTimeout(() => this.hideTip(), 9000); return; }
     const lay = (this.def.layout || []).join('');
     const intro = [
-      ['ice', lay.match(/[iIkg]/), 'Ice', 'Clear the tiles sitting on ice to crack it. Words also splash ice all around them! Thick ice needs two hits.', 'ice'],
-      ['crate', lay.match(/[123]/), 'Crates', 'Crates can\'t be moved. Clear tiles right next to a crate to damage it — words hit all 8 sides, or blast it with a special.', 'crate'],
-      ['lava', lay.includes('v'), 'Lava', 'Lava spreads every turn you don\'t destroy some! Clear tiles next to it to cool it down.', 'lava'],
-      ['relic', obj.includes('relic'), 'Pearls', 'Pearls can\'t be spelled. Clear the tiles below them to drop them to the bottom of the board.', 'relic'],
-      ['timer', obj.includes('timer'), 'Time Bombs', 'Each Time Bomb counts down every move. Clear it in a match or word to defuse it before it reaches zero!', 'timer'],
-      ['fog', lay.match(/[fg]/), 'Fog', 'Fog hides a letter. Clear a tile next to it to reveal what is underneath.', 'fog'],
-      ['lock', lay.match(/[lk]/), 'Vines', 'Vines lock a tile in place — it won\'t fall. Use it in a move — or splash it with a word — to cut the vine free.', 'vine'],
-      ['gold', obj.includes('gold'), 'Golden Tiles', 'Clear the glowing golden tiles to collect them for your goal!', 'gold'],
-      ['word', obj.includes('word'), 'Word Goal', 'This level wants words! Look for letter blocks that touch — short words like CAT or SUN count too.', 'word'],
+      ['ice', lay.match(/[iI]/), 'Frozen Tiles', 'Frozen tiles can\'t be selected. Clear tiles right next to them to thaw them — words thaw everything around them! Thick ice needs two hits.', 'ice'],
+      ['crate', lay.match(/[123]/), 'Crates', 'Crates must be cleared too. Clear tiles right next to a crate to break it — words hit all 8 sides, or blast it with a special.', 'crate'],
+      ['relic', lay.includes('r'), 'Pearls', 'Pearls can\'t be matched. Clear the tiles below them and they drop off the bottom of the board.', 'relic'],
+      ['timer', lay.includes('t'), 'Time Bombs', 'Each Time Bomb counts down every move. Clear it in a match or word before it reaches zero!', 'timer'],
+      ['fog', lay.match(/[fg]/), 'Fog', 'Fog hides a tile. Clear a tile next to it to reveal what is underneath.', 'fog'],
+      ['lock', lay.match(/[lk]/), 'Vines', 'Vines hold a tile in place so it won\'t fall. Use it in a move — or splash it with a word — to cut it free.', 'vine'],
       ['flip', this.def.flip, 'Gravity Flip', `Every ${this.def.flip} moves, gravity reverses and tiles fall the other way!`, 'prism'],
-      ['color', obj.includes('color'), 'Collect Gems', 'Clear tiles of the shown colour to fill your goal. Blasts count too!', null],
     ].find(([k, cond]) => cond && !s['m_' + k]);
     if (intro) {
       const [k, , title, text, ico] = intro;

@@ -81,7 +81,7 @@ export class BoardView {
   local(r, c) { return { x: 8 + (c + 0.5) * this.cell, y: 8 + (r + 0.5) * this.cell }; }
 
   // ---------- tile rendering ----------
-  tileSig(t) { return [t.k, t.ch, t.col, t.sp, t.hp, t.lock, t.fog, t.timer, t.gold].join('|'); }
+  tileSig(t) { return [t.k, t.ch, t.col, t.sp, t.hp, t.lock, t.fog, t.timer, t.gold, t.ice].join('|'); }
   renderTile(el, t) {
     const sig = this.tileSig(t);
     if (el._sig === sig) return;
@@ -106,13 +106,24 @@ export class BoardView {
     else if (t.k === 'V') cls.push('lava');
     else if (t.k === 'R') cls.push('relic');
     el.className = cls.filter(Boolean).join(' ');
-    el.innerHTML = `<div class="face">${inner}</div>` + (t.lock ? `<div class="lockov">${VINE}</div>` : '');
+    const cracked = el._ice > (t.ice || 0) && !this.quiet ? el._ice : 0;
+    el._ice = t.ice || 0;
+    el.innerHTML = `<div class="face">${inner}</div>` + (t.ice ? `<div class="ice${t.ice > 1 ? ' l2' : ''}"></div>` : '') + (t.lock ? `<div class="lockov">${VINE}</div>` : '');
+    if (cracked) {
+      const crack = document.createElement('div');
+      crack.className = 'ice ice-crack' + (cracked > 1 ? ' l2' : '');
+      el.appendChild(crack);
+      setTimeout(() => crack.remove(), 400);
+      if (el.isConnected) { const p = this.pt(el._r, el._c); FX.burst(p.x, p.y, '#dff4ff', 10, 0.9); }
+      Sound.ice();
+    }
     if (this.path.some(([r, c]) => el._r === r && el._c === c)) el.classList.add('sel');
   }
   place(el, r, c) { el.style.transform = `translate(${c * this.cell}px, ${r * this.cell}px)`; }
 
   // Reconcile DOM with a snapshot. Returns time (ms) until motion settles.
   sync(snap, { spawns = [], instant = false, intro = false, dur = null, fall = false } = {}) {
+    this.quiet = instant || intro;
     const seen = new Set();
     const sp = new Map(spawns.map(s => [s.id, s]));
     let maxT = 0;
@@ -162,7 +173,6 @@ export class BoardView {
       setTimeout(() => el.remove(), 400);
     }
     if (instant) for (const el of this.els.values()) { el.style.setProperty('--dur', '0s'); this.place(el, el._r, el._c); }
-    this.syncIce(snap.ice, instant || intro);
     return maxT;
   }
 
@@ -226,7 +236,7 @@ export class BoardView {
     e.preventDefault();
     const idx = this.inPath(r, c);
     if (!this.path.length) this.setPath([[r, c]]);
-    else if (idx === this.path.length - 1) { if (this.path.length >= 3) this.pendingSubmit = true; else if (this.path.length === 1) this.pendingClear = true; }
+    else if (idx === this.path.length - 1) { if (this.ctrl.previewValid) this.pendingSubmit = true; else if (this.path.length === 1) this.pendingClear = true; }
     else if (idx >= 0) this.setPath(this.path.slice(0, idx + 1), true);
     else if (this.eng.adjacent(this.path[this.path.length - 1], [r, c])) this.setPath([...this.path, [r, c]]);
     else this.setPath([[r, c]]);
@@ -246,7 +256,7 @@ export class BoardView {
   up() {
     if (!this.pressing) return;
     this.pressing = false;
-    if (this.dragged) { if (this.path.length >= 2) this.ctrl.submit(this.path); else this.setPath([]); }
+    if (this.dragged) { if (this.path.length >= 2 || this.ctrl.previewValid) this.ctrl.submit(this.path); else this.setPath([]); }
     else if (this.pendingSubmit) this.ctrl.submit(this.path);
     else if (this.pendingClear) { this.pendingClear = false; this.setPath([], true); }
     else this.ctrl.onPath(this.path);
@@ -364,7 +374,7 @@ export class BoardView {
           const last = s.path[s.path.length - 1];
           if (s.kind === 'word') {
             Sound.word(s.word.length);
-            if (last) this.floatText(s.free ? 'Free move!' : s.word.toUpperCase(), last.r, last.c, s.free);
+            if (last) this.floatText(s.word.toUpperCase(), last.r, last.c, s.word.length >= 5);
           } else if (s.kind === 'match') {
             Sound.match(s.path.length);
             if (last && s.path.length >= 5) this.floatText('×' + s.path.length, last.r, last.c, true);
@@ -380,6 +390,7 @@ export class BoardView {
             for (let d = s.big ? -1 : 0; d <= (s.big ? 1 : 0); d++) this.beam(s.sp === 'rh' ? 'h' : 'v', s.sp === 'rh' ? s.r + d : s.r, s.sp === 'rh' ? s.c : s.c + d, glow);
             Sound.rocket();
           } else if (s.sp === 'bomb') { this.shock(s.r, s.c, s.big ? 2.5 : 1.6, glow); Sound.bomb(); FX.shake(this.boardEl, 14, 350); }
+          else if (s.sp === 'sweep') { this.ctrl.banner('Final Sweep!', 'The last tiles are swept away'); s.cells.forEach(([r, c], i) => this.zap(Math.floor(this.eng.rows / 2), Math.floor(this.eng.cols / 2), r, c, '#fff6cf', i * 40)); Sound.prism(); await wait(500); }
           else if (s.sp === 'hammer') { this.shock(s.r, s.c, 0.8, '#fff'); Sound.thud(); FX.shake(this.boardEl, 8); }
           else if (s.sp === 'prism') { s.cells.forEach(([r, c], i) => this.zap(s.r, s.c, r, c, glow, i * 12)); Sound.prism(); }
           else {
@@ -450,7 +461,7 @@ export class BoardView {
         }
         case 'shuffle': {
           Sound.shuffle();
-          this.ctrl.banner('Shuffle!', 'No more moves — mixing it up');
+          this.ctrl.banner('Shuffle!', 'No moves left — mixing it up');
           await wait(300);
           for (const el of this.els.values()) el.style.setProperty('--dur', '450ms');
           this.sync(s.snap, { dur: 450 });
