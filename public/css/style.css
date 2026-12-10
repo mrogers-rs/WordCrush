@@ -474,3 +474,51 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes celebIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.4); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes celebOut { to { opacity: 0; transform: translate(-50%, -60%) scale(1.15); } }
 @keyframes celebLetter { from { opacity: 0; transform: translateY(30px) scale(.3) rotate(-15deg); } }
+/* ---------- how to play carousel ---------- */
+.splash-help { margin-top: -26px; padding: 8px 18px; border-radius: 14px; background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3); font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+.splash-help .ico { width: 22px; height: 22px; }
+.htp-modal { padding-left: 0; padding-right: 0; }
+.htp-modal h2 { padding: 0 22px; }
+.htp-modal .row { padding: 0 22px; }
+.htp { overflow: hidden; touch-action: pan-y; cursor: grab; }
+.htp-track { display: flex; transition: transform .35s cubic-bezier(.3,.9,.4,1); }
+.htp-slide { flex: 0 0 100%; padding: 4px 22px 0; box-sizing: border-box; }
+.htp-slide h3 { margin: 12px 0 4px; }
+.htp-slide p { min-height: 88px; font-size: 14.5px; }
+.htp-art { height: 170px; border-radius: 20px; background: radial-gradient(120% 100% at 50% 0%, #8a55e8, #3d1680); box-shadow: inset 0 0 0 2px rgba(255,255,255,.2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; position: relative; overflow: hidden; color: #fff; }
+.htp-grid { display: flex; flex-direction: column; gap: 0; }
+.htp-row { display: flex; }
+.htp .tile { position: relative; --cell: 46px; transform: none !important; transition: none; }
+.htp .tile.ghost { visibility: hidden; }
+.htp-word { font-family: var(--display); font-size: 22px; letter-spacing: .06em; color: #ffe17a; text-shadow: 0 2px 0 rgba(0,0,0,.3); }
+.htp-word small { display: block; font-size: 12px; text-align: center; letter-spacing: 0; color: #fff; opacity: .85; }
+.htp-labels { display: flex; gap: 0; font-size: 12px; }
+.htp-labels span { width: 46px; text-align: center; }
+.htp-icons { display: flex; gap: 8px; }
+.htp-icons .ico { width: 54px; height: 54px; }
+.htp-icons.small .ico { width: 40px; height: 40px; }
+.htp-dots { display: flex; justify-content: center; gap: 7px; margin-top: 4px; }
+.htp-dots button { width: 9px; height: 9px; border-radius: 50%; background: #dccbf3; transition: .25s; }
+.htp-dots button.on { width: 24px; border-radius: 5px; background: #8a55e8; }
+/* looping demo animations (run on the visible slide) */
+.htp .hsel .face { border-radius: 22%; }
+.htp-slide.on .hsel .face { animation: htpSel 2.8s infinite; animation-delay: var(--dl, 0s); }
+.htp-slide.on .chain { animation: htpChain 2.8s infinite; }
+.htp-slide.on .chain .hsel { animation: htpPop 2.8s infinite; }
+.htp-slide.on .htp-stand { opacity: 0; animation: htpStand 2.8s infinite; animation-delay: var(--dl, 0s); }
+.htp-slide.on .hthaw .ice { animation: htpThaw 2.8s infinite; }
+.htp-slide.on .hshake .face { animation: htpShake 2.8s infinite; }
+.htp-slide.on .hpulse .face { animation: htpPulse 1.4s ease-in-out infinite; }
+.htp-slide.on .hbeam { animation: htpBeam 2.4s infinite; }
+.htp-slide.on .htp-fade .tile { animation: htpFade 3.2s infinite; }
+.htp-slide.on .htp-fade .htp-row:nth-child(2) .tile { animation-delay: .4s; }
+.htp-slide.on .htp-fade .htp-row:nth-child(3) .tile { animation-delay: .8s; }
+@keyframes htpSel { 0%, 6% { transform: none; outline: 0 solid transparent; } 12%, 58% { transform: scale(1.1); outline: 3px solid #ffe17a; outline-offset: 1px; } 66%, 100% { transform: none; outline: 0 solid transparent; } }
+@keyframes htpPop { 0%, 64% { opacity: 1; transform: none; } 72%, 86% { opacity: 0; transform: scale(.3) !important; } 94%, 100% { opacity: 1; transform: none; } }
+@keyframes htpChain { 0%, 100% { filter: none; } }
+@keyframes htpStand { 0%, 8% { opacity: 0; } 14%, 60% { opacity: 1; } 68%, 100% { opacity: 0; } }
+@keyframes htpThaw { 0%, 62% { opacity: 1; transform: none; } 70%, 86% { opacity: 0; transform: scale(1.3); } 96%, 100% { opacity: 1; transform: none; } }
+@keyframes htpShake { 0%, 62%, 74%, 100% { transform: none; } 65% { transform: translateX(-4px) rotate(-4deg); } 70% { transform: translateX(4px) rotate(4deg); } }
+@keyframes htpPulse { 50% { transform: scale(1.1); } }
+@keyframes htpBeam { 0%, 40% { opacity: 1; filter: none; } 48% { filter: brightness(2) drop-shadow(0 0 10px #fff); } 56%, 80% { opacity: 0; } 92%, 100% { opacity: 1; } }
+@keyframes htpFade { 0%, 30% { opacity: 1; transform: none; } 40%, 80% { opacity: 0; transform: scale(.4); } 92%, 100% { opacity: 1; transform: none; } }

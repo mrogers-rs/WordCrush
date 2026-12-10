@@ -6,6 +6,7 @@ import { hydrateIcons, icon, POWER_ICONS } from './icons.js';
 import { Sound } from './audio.js';
 import { FX } from './fx.js';
 import { MapView, decoSVG } from './map.js';
+import { openHowTo } from './howto.js';
 import { Game, goalIcon, goalText, starRule } from './game.js';
 import { LB } from './leaderboard.js';
 import { $, openModal, toast, fmt, esc, confirmBox, closeAll } from './ui.js';
@@ -73,6 +74,7 @@ const app = {
     $('.splash-loader').classList.add('hidden');
     const play = $('#btnPlay');
     play.classList.remove('hidden');
+    const help = $('#btnHelpSplash'); help.classList.remove('hidden'); help.onclick = () => { Sound.unlock(); openHowTo(); };
     play.onclick = () => { Sound.unlock(); Sound.click(); Sound.startMusic(); this.showMap(); setTimeout(() => this.maybeDaily(), 600); LB.flush(); };
   },
 
@@ -110,6 +112,7 @@ const app = {
     $('#btnDaily').onclick = () => this.openDaily();
     $('#btnBoard').onclick = () => LB.open(this);
     $('#btnSettings').onclick = () => this.openSettings();
+    $('#btnHelp').onclick = () => openHowTo();
     $('#btnContinue').onclick = () => { Sound.click(); this.openLevel(Math.min(Store.s.unlocked, TOTAL_LEVELS)); };
   },
   refreshTop() {
