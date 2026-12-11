@@ -33,6 +33,8 @@ const app = {
   async boot() {
     Store.load();
     LB.ensureName();
+    // Players from before onboarding existed skip it.
+    if (!Store.s.onboarded && (Store.s.unlocked > 1 || Object.keys(Store.s.stars).length)) { Store.s.onboarded = 1; Store.save(); }
     this.applySettings();
     hydrateIcons();
     this.logo();
@@ -77,7 +79,18 @@ const app = {
     const help = $('#btnHelpSplash'); help.classList.remove('hidden'); help.onclick = () => { Sound.unlock(); openHowTo(); };
     const scores = $('#btnScoresSplash'); scores.classList.remove('hidden'); scores.onclick = () => { Sound.unlock(); Sound.click(); LB.open(this); };
     const reset = $('#btnReset'); reset.classList.remove('hidden'); reset.onclick = () => { Sound.unlock(); Sound.click(); this.startOver(); };
-    play.onclick = () => { Sound.unlock(); Sound.click(); Sound.startMusic(); this.showMap(); setTimeout(() => this.maybeDaily(), 600); LB.flush(); };
+    play.onclick = () => { Sound.unlock(); Sound.click(); Sound.startMusic(); if (!Store.s.onboarded) { this.onboard(); return; } this.showMap(); setTimeout(() => this.maybeDaily(), 600); LB.flush(); };
+  },
+
+  // First run: ask for a name, show the tips carousel, then open level 1.
+  onboard() {
+    LB.rename(() => {
+      openHowTo({ first: true, onClose: () => {
+        Store.s.onboarded = 1; Store.save();
+        this.showMap();
+        setTimeout(() => this.openLevel(1), 500);
+      } });
+    }, true);
   },
 
   startOver() {

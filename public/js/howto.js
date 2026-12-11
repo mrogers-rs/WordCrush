@@ -1,5 +1,6 @@
 // "How to play" carousel: swipeable illustrated tips (opened from the title and map screens).
-import { openModal } from './ui.js';
+import { openModal, esc } from './ui.js';
+import { Store } from './store.js';
 import { ICONS, GEM_SVG } from './icons.js';
 import { Sound } from './audio.js';
 import { MATCH_SPECIAL, WORD_SPECIAL } from './engine.js';
@@ -59,12 +60,12 @@ const SLIDES = [
   },
 ];
 
-export function openHowTo() {
+export function openHowTo({ onClose, first = false } = {}) {
   Sound.click();
-  const m = openModal(`<h2>How to Play</h2>
+  const m = openModal(`<h2>${first ? `Hi, ${esc(Store.s.player.name)}!` : 'How to Play'}</h2>${first ? '<p class="htp-intro">Here is how to play. Swipe through the tips.</p>' : ''}
     <div class="htp"><div class="htp-track">${SLIDES.map((s, i) => `<section class="htp-slide" data-i="${i}"><div class="htp-art">${s.art}</div><h3>${s.title}</h3><p>${s.text}</p></section>`).join('')}</div></div>
     <div class="htp-dots">${SLIDES.map((_, i) => `<button data-dot="${i}" aria-label="Tip ${i + 1}"></button>`).join('')}</div>
-    <div class="row"><button class="btn btn-ghost btn-sm htp-prev" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5">Back</button><button class="btn btn-primary btn-sm htp-next">Next</button></div>`, { cls: 'htp-modal' });
+    <div class="row"><button class="btn btn-ghost btn-sm htp-prev" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5">Back</button><button class="btn btn-primary btn-sm htp-next">Next</button></div>`, { cls: 'htp-modal', onClose });
   const el = m.el, track = el.querySelector('.htp-track'), prev = el.querySelector('.htp-prev'), next = el.querySelector('.htp-next');
   let i = 0;
   const go = (k, sound = true) => {

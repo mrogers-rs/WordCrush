@@ -534,3 +534,6 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .modal { overflow-x: hidden; overscroll-behavior: contain; }
 @media (min-height: 600px) { .modal.win, .modal.lose { overflow: visible; max-height: none; } }
 .end-quit { margin-top: 14px; padding: 6px 14px; font-family: var(--display); font-size: 15px; color: #8a7aa0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.welcome-wave { font-size: 44px; line-height: 1; margin: 4px 0 2px; animation: wave 1.6s ease-in-out 2; transform-origin: 70% 80%; }
+@keyframes wave { 0%, 60%, 100% { transform: none; } 10%, 30% { transform: rotate(16deg); } 20%, 40% { transform: rotate(-8deg); } }
+.htp-intro { margin: 0 22px 8px !important; font-size: 13.5px !important; }

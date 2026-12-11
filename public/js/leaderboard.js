@@ -74,20 +74,30 @@ export const LB = {
     m.el.querySelector('#lbRename').onclick = e => { e.preventDefault(); this.rename(() => { m.el.querySelector('#lbName').textContent = Store.s.player.name; load(m.el.querySelector('.tab.on').dataset.k); }); };
     load(level ? 'level' : 'stars');
   },
-  rename(done) {
-    const m = openModal(`<h2>Your Name</h2><p>This is how you appear on the global leaderboard.</p>
-      <input class="text-input" id="nm" maxlength="18" value="${esc(Store.s.player.name)}" autocomplete="off" spellcheck="false">
+  // welcome = first-run version: not closable, empty box, no toast.
+  rename(done, welcome = false) {
+    const m = openModal(welcome
+      ? `<div class="welcome-wave">👋</div><h2>Welcome!</h2><p>What should we call you? Your name appears on the global leaderboard.</p>
+      <input class="text-input" id="nm" maxlength="18" value="${Store.s.player.named ? esc(Store.s.player.name) : ''}" placeholder="Your name" autocomplete="off" spellcheck="false" enterkeyhint="done">
       <div class="err" id="nmErr"></div>
-      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" id="nmRand">Random</button><button class="btn btn-primary btn-sm" id="nmOk">Save</button></div>`);
+      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" id="nmRand">Surprise me</button><button class="btn btn-primary btn-sm" id="nmOk">Next</button></div>`
+      : `<h2>Your Name</h2><p>This is how you appear on the global leaderboard.</p>
+      <input class="text-input" id="nm" maxlength="18" value="${esc(Store.s.player.name)}" autocomplete="off" spellcheck="false" enterkeyhint="done">
+      <div class="err" id="nmErr"></div>
+      <div class="row"><button class="btn btn-ghost btn-sm" style="color:#6b5a82;box-shadow:inset 0 0 0 2px #e2d3f5" id="nmRand">Random</button><button class="btn btn-primary btn-sm" id="nmOk">Save</button></div>`, welcome ? { closable: false, cls: 'welcome' } : {});
     const inp = m.el.querySelector('#nm'), err = m.el.querySelector('#nmErr');
-    m.el.querySelector('#nmRand').onclick = () => { inp.value = randomName(); };
+    m.el.querySelector('#nmRand').onclick = () => { inp.value = randomName(); err.textContent = ''; };
+    inp.oninput = () => { err.textContent = ''; };
+    inp.onkeydown = e => { if (e.key === 'Enter') m.el.querySelector('#nmOk').click(); };
+    if (welcome) setTimeout(() => inp.focus(), 300);
     m.el.querySelector('#nmOk').onclick = async () => {
       const v = inp.value.trim().replace(/\s+/g, ' ');
       if (!/^[A-Za-z0-9 _.-]{3,18}$/.test(v)) { err.textContent = '3–18 letters, numbers, spaces, _ . -'; return; }
       const old = Store.s.player.name;
       Store.s.player.name = v; Store.save();
       try { await this.syncAll(); } catch (e) { Store.s.player.name = old; Store.save(); err.textContent = 'That name is not allowed.'; return; }
-      toast('Name saved', 'user');
+      Store.s.player.named = true; Store.save();
+      if (!welcome) toast('Name saved', 'user');
       m.close(); if (done) done();
     };
   },
