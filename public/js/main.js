@@ -75,6 +75,7 @@ const app = {
     const play = $('#btnPlay');
     play.classList.remove('hidden');
     const help = $('#btnHelpSplash'); help.classList.remove('hidden'); help.onclick = () => { Sound.unlock(); openHowTo(); };
+    const scores = $('#btnScoresSplash'); scores.classList.remove('hidden'); scores.onclick = () => { Sound.unlock(); Sound.click(); LB.open(this); };
     const reset = $('#btnReset'); reset.classList.remove('hidden'); reset.onclick = () => { Sound.unlock(); Sound.click(); this.startOver(); };
     play.onclick = () => { Sound.unlock(); Sound.click(); Sound.startMusic(); this.showMap(); setTimeout(() => this.maybeDaily(), 600); LB.flush(); };
   },

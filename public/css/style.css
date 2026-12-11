@@ -475,7 +475,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes celebOut { to { opacity: 0; transform: translate(-50%, -60%) scale(1.15); } }
 @keyframes celebLetter { from { opacity: 0; transform: translateY(30px) scale(.3) rotate(-15deg); } }
 /* ---------- how to play carousel ---------- */
-.splash-help { margin-top: -26px; padding: 8px 18px; border-radius: 14px; background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3); font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+.splash-links { margin-top: -26px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.splash-help { padding: 8px 18px; border-radius: 14px; background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3); font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
 .splash-help .ico { width: 22px; height: 22px; }
 .htp-modal { padding-left: 0; padding-right: 0; }
 .htp-modal h2 { padding: 0 22px; }
